@@ -1,6 +1,6 @@
 # ADR-001: Hand-rolled MCP over stdio, minimal runtime dependencies
 
-Issue: [#1](https://github.com/habibjassir/solana-dx-mcp/issues/1) · PR: —
+Issue: [#1](https://github.com/habibjassir/solana-dx-mcp/issues/1) · PR: [#14](https://github.com/habibjassir/solana-dx-mcp/pull/14)
 
 ## Context
 The server must stay lightweight and safe to install. The Solana npm ecosystem has suffered supply-chain attacks (`@solana/web3.js` 1.95.6–1.95.7, December 2024). We only need MCP over stdio.
