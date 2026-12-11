@@ -12,3 +12,7 @@
 - **PDA seeds read from on-chain account data:** needs RPC; planned for 002.
 - **Zero-copy account decoding:** uses C layout instead of Borsh; evaluated after 002.
 - **Streamable HTTP transport:** stdio covers local clients.
+- **Zero-copy account sizing:** needs C layout with alignment; today the size is flagged as unsupported.
+- **More PDA seed types from IDL args:** options, enums, non-u8 vectors and floats are rejected for now; rare in practice.
+- **Cancelling a running tool call:** all current tools finish in milliseconds; needed once RPC calls arrive in 002.
+- **PowerShell-safe quoting in the guided-mode command line:** values containing single quotes are quoted for POSIX shells only.
