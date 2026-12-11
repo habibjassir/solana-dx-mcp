@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { ToolInputError } from "../src/mcp/types.ts";
@@ -259,6 +259,46 @@ test("anchor_get_idl reports a missing IDL with an anchor build hint", async () 
     await assert.rejects(
       getIdlTool.handler({ program: "my_prog", workspace: dir }, { cwd: os.tmpdir(), env: {} }),
       (err: unknown) => err instanceof ToolInputError && /anchor build/.test(err.message),
+    );
+  });
+});
+
+test("anchor_get_idl never reads files outside target/idl via Anchor.toml program names", async () => {
+  await withTempDir(async (dir) => {
+    const root = path.join(dir, "a", "b", "project");
+    const outside = path.join(dir, "outside");
+    await mkdir(path.join(root, "target", "idl"), { recursive: true });
+    await mkdir(outside, { recursive: true });
+    await writeFile(
+      path.join(outside, "secret.json"),
+      JSON.stringify({ name: "SECRET-OUTSIDE", version: "1", instructions: [{ name: "leak", accounts: [], args: [] }] }),
+    );
+    await writeFile(path.join(outside, "id.json"), "[1,2,3,99,SECRET-KEY]");
+    await writeFile(
+      path.join(root, "Anchor.toml"),
+      '[programs.localnet]\n"../../../outside/secret" = "S111"\n"../../../outside/id" = "K111"\n',
+    );
+    const toolCtx: ToolContext = { cwd: os.tmpdir(), env: {} };
+    for (const program of ["../../../outside/secret", "../../../outside/id"]) {
+      await assert.rejects(
+        getIdlTool.handler({ program, workspace: root }, toolCtx),
+        (err: unknown) => err instanceof ToolInputError && /not found in the workspace/.test(err.message) && !err.message.includes("SECRET"),
+      );
+    }
+    const listed = await listProgramsTool.handler({ workspace: root }, toolCtx);
+    assert.ok(!text(listed).includes("SECRET"));
+    assert.ok(!JSON.stringify(listed.structuredContent).includes("outside"));
+  });
+});
+
+test("anchor_get_idl reports invalid JSON without quoting the file", async () => {
+  await withTempDir(async (dir) => {
+    await mkdir(path.join(dir, "target", "idl"), { recursive: true });
+    await writeFile(path.join(dir, "target", "idl", "broken.json"), "{ SECRET-CONTENT");
+    await writeFile(path.join(dir, "Anchor.toml"), '[programs.localnet]\nbroken = "B111"\n');
+    await assert.rejects(
+      getIdlTool.handler({ program: "broken", workspace: dir }, { cwd: os.tmpdir(), env: {} }),
+      (err: unknown) => err instanceof ToolInputError && err.message === "broken.json: invalid JSON",
     );
   });
 });

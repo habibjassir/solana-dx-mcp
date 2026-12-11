@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { sha256 } from "@noble/hashes/sha2.js";
@@ -10,7 +10,7 @@ import {
   instructionDiscriminator,
   toSnakeCase,
 } from "../src/anchor/discriminator.ts";
-import { flattenAccounts, formatIdlType, loadIdl, normalizeIdl, summarizeIdl } from "../src/anchor/idl.ts";
+import { flattenAccounts, formatIdlType, loadIdl, MAX_IDL_FILE_BYTES, normalizeIdl, summarizeIdl } from "../src/anchor/idl.ts";
 import type { IdlInstructionAccount, IdlType } from "../src/anchor/idl-types.ts";
 
 const idlDir = path.join(import.meta.dirname, "fixtures", "workspace-basic", "target", "idl");
@@ -245,8 +245,11 @@ test("loadIdl errors mention only the file name", async () => {
     const missing = path.join(dir, "missing.json");
     await assert.rejects(loadIdl(missing), (err: Error) => err.message === "IDL file not found: missing.json");
     const bad = path.join(dir, "bad.json");
-    await writeFile(bad, "{ not json");
-    await assert.rejects(loadIdl(bad), (err: Error) => /^Invalid JSON in bad\.json: /.test(err.message) && !err.message.includes(dir));
+    await writeFile(bad, "{ not json SECRET-SNIPPET");
+    await assert.rejects(
+      loadIdl(bad),
+      (err: Error) => err.message === "bad.json: invalid JSON" && !err.message.includes(dir) && !err.message.includes("SECRET"),
+    );
     const wrong = path.join(dir, "wrong.json");
     await writeFile(wrong, JSON.stringify({ address: "x", metadata: { name: "a", version: "1", spec: "0.1.0" }, instructions: {} }));
     await assert.rejects(loadIdl(wrong), /^Error: Invalid IDL in wrong\.json: Expected an array at instructions$/);
@@ -334,4 +337,46 @@ test("summarizeIdl for the legacy fixture", async () => {
     accounts: ["vault (writable, pda)", "owner (signer)", "destination (writable, optional)", "common.clock"],
   });
   assert.deepEqual(summary.events, ["Withdrawn"]);
+});
+
+test("loadIdl refuses keypair files, symlinks and oversized files without reading them", async (t) => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), "solana-dx-idl-"));
+  try {
+    const secret = "[1,2,3,SECRET-KEY-BYTES]";
+    for (const name of ["id.json", "ID.json", "program-keypair.json", "counter-KEYPAIR.json"]) {
+      const file = path.join(dir, name);
+      await writeFile(file, secret);
+      await assert.rejects(
+        loadIdl(file),
+        (err: Error) => /^Refusing to open .*keypair file/.test(err.message) && !err.message.includes("SECRET"),
+      );
+    }
+    // A missing keypair-named path is refused by name too (never touched on disk).
+    await assert.rejects(loadIdl(path.join(dir, "nope", "id.json")), /keypair file/);
+
+    const big = path.join(dir, "big.json");
+    await writeFile(big, Buffer.alloc(MAX_IDL_FILE_BYTES + 1, 0x20));
+    await assert.rejects(loadIdl(big), /^Error: IDL file big\.json is too large/);
+
+    await assert.rejects(loadIdl(dir), /^Error: Cannot read IDL file /);
+
+    const target = path.join(dir, "outside.json");
+    await writeFile(target, JSON.stringify({ name: "SECRET-OUTSIDE", version: "1", instructions: [] }));
+    const link = path.join(dir, "link.json");
+    let linked = true;
+    try {
+      await symlink(target, link, "file");
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== "EPERM") throw err;
+      linked = false;
+    }
+    if (linked) {
+      await assert.rejects(loadIdl(link), (err: Error) => /symbolic link/.test(err.message) && !err.message.includes("SECRET"));
+    } else {
+      // Symlink creation needs Developer Mode or admin rights on Windows.
+      t.diagnostic("symlink check skipped: symlink creation not permitted (EPERM)");
+    }
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 });

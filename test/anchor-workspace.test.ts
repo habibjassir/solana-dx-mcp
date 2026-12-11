@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, rm, symlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { findWorkspaceRoot, loadWorkspace, resolveWorkspace } from "../src/anchor/workspace.ts";
@@ -169,5 +169,86 @@ test("resolveWorkspace throws a helpful error when nothing is found", async () =
     if ((await findWorkspaceRoot(dir)) === null) {
       await assert.rejects(resolveWorkspace({ cwd: dir, env: {} }), /No Anchor workspace found from .*Hint:/);
     }
+  });
+});
+
+test("loadWorkspace skips traversal program names and never points idlPath outside target/idl", async () => {
+  await withTempDir(async (dir) => {
+    const root = path.join(dir, "project");
+    const outside = path.join(dir, "outside");
+    await mkdir(path.join(root, "target", "idl"), { recursive: true });
+    await mkdir(outside, { recursive: true });
+    await writeFile(path.join(outside, "secret.json"), JSON.stringify({ name: "SECRET-OUTSIDE", version: "1", instructions: [] }));
+    await writeFile(path.join(outside, "id.json"), "[1,2,3]");
+    await writeFile(path.join(root, "target", "idl", "good.json"), "{}");
+    await writeFile(
+      path.join(root, "Anchor.toml"),
+      [
+        "[programs.localnet]",
+        '"../../../outside/secret" = "S111"',
+        '"../../outside/id" = "K111"',
+        '"..\\\\..\\\\outside\\\\secret" = "W111"',
+        '"a/b" = "P111"',
+        'good = "G111"',
+        'inline = { address = "I111", idl = "../../outside/secret.json" }',
+        "",
+      ].join("\n"),
+    );
+    const ws = await loadWorkspace(root);
+    assert.deepEqual(
+      ws.programs.map((p) => p.name),
+      ["good", "inline"],
+    );
+    assert.equal(ws.programs[0]?.idlPath, path.join(root, "target", "idl", "good.json"));
+    // The explicit `idl` field is ignored; there is no target/idl/inline.json.
+    assert.equal(ws.programs[1]?.idlPath, undefined);
+    assert.equal(ws.warnings?.length, 4);
+    for (const w of ws.warnings ?? []) assert.match(w, /^Skipped program .* in \[programs\.localnet\]/);
+    assert.ok(!JSON.stringify(ws).includes("SECRET"));
+  });
+});
+
+test("loadWorkspace ignores symlinked IDL files", async (t) => {
+  await withTempDir(async (dir) => {
+    const root = path.join(dir, "project");
+    const idl = path.join(root, "target", "idl");
+    const outside = path.join(dir, "outside");
+    await mkdir(idl, { recursive: true });
+    await mkdir(outside, { recursive: true });
+    await writeFile(path.join(outside, "secret.json"), "{}");
+    await writeFile(path.join(root, "Anchor.toml"), '[programs.localnet]\nlinked = "L111"\n');
+    try {
+      await symlink(path.join(outside, "secret.json"), path.join(idl, "linked.json"), "file");
+      await symlink(path.join(outside, "secret.json"), path.join(idl, "extra.json"), "file");
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== "EPERM") throw err;
+      t.skip("symlink creation not permitted (EPERM); enable Developer Mode on Windows to run this test");
+      return;
+    }
+    const ws = await loadWorkspace(root);
+    assert.deepEqual(ws.programs, [{ name: "linked", addresses: { localnet: "L111" } }]);
+    assert.ok(ws.warnings?.some((w) => w.includes("extra.json")));
+  });
+});
+
+test("loadWorkspace ignores a target/idl directory that links outside the workspace", async (t) => {
+  await withTempDir(async (dir) => {
+    const root = path.join(dir, "project");
+    const outside = path.join(dir, "outside");
+    await mkdir(path.join(root, "target"), { recursive: true });
+    await mkdir(outside, { recursive: true });
+    await writeFile(path.join(outside, "other.json"), "{}");
+    await writeFile(path.join(root, "Anchor.toml"), '[programs.localnet]\nother = "O111"\n');
+    try {
+      // "junction" needs no privileges on Windows; elsewhere it is a plain directory symlink.
+      await symlink(outside, path.join(root, "target", "idl"), "junction");
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== "EPERM") throw err;
+      t.skip("directory link creation not permitted (EPERM)");
+      return;
+    }
+    const ws = await loadWorkspace(root);
+    assert.deepEqual(ws.programs, [{ name: "other", addresses: { localnet: "O111" } }]);
+    assert.ok(ws.warnings?.some((w) => /resolves outside the workspace/.test(w)));
   });
 });

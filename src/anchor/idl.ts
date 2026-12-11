@@ -1,5 +1,5 @@
 // IDL loading and normalization to the frozen Anchor 0.30+ shape (see idl-types.ts).
-import { readFile } from "node:fs/promises";
+import { lstat, readFile } from "node:fs/promises";
 import path from "node:path";
 import { accountDiscriminator, eventDiscriminator, instructionDiscriminator } from "./discriminator.ts";
 import type {
@@ -449,13 +449,28 @@ export function normalizeIdl(raw: unknown): Idl {
   );
 }
 
+/** Largest IDL file loadIdl will open (16 MiB). */
+export const MAX_IDL_FILE_BYTES = 16 * 1024 * 1024;
+
+/** File names that are Solana keypairs, never IDLs (defense in depth: they must never be opened). */
+export function isKeypairFileName(file: string): boolean {
+  const lower = file.toLowerCase();
+  return lower === "id.json" || lower.endsWith("-keypair.json");
+}
+
 export async function loadIdl(filePath: string): Promise<Idl> {
   const file = path.basename(filePath);
+  if (isKeypairFileName(file)) throw new Error(`Refusing to open ${file}: it looks like a keypair file, not an IDL`);
   let text: string;
   try {
+    const info = await lstat(filePath);
+    if (info.isSymbolicLink()) throw new Error(`Refusing to open ${file}: IDL files must not be symbolic links`);
+    if (!info.isFile()) throw new Error(`Cannot read IDL file ${file} (not a regular file)`);
+    if (info.size > MAX_IDL_FILE_BYTES) throw new Error(`IDL file ${file} is too large (over 16 MiB)`);
     text = await readFile(filePath, "utf8");
   } catch (err) {
     const code = (err as NodeJS.ErrnoException).code;
+    if (code === undefined && err instanceof Error) throw err;
     if (code === "ENOENT") throw new Error(`IDL file not found: ${file}`);
     throw new Error(`Cannot read IDL file ${file}${code ? ` (${code})` : ""}`);
   }
@@ -463,8 +478,9 @@ export async function loadIdl(filePath: string): Promise<Idl> {
   let raw: unknown;
   try {
     raw = JSON.parse(text);
-  } catch (err) {
-    throw new Error(`Invalid JSON in ${file}: ${(err as Error).message}`);
+  } catch {
+    // Never echo the engine message: it can quote a snippet of the file.
+    throw new Error(`${file}: invalid JSON`);
   }
   try {
     return normalizeIdl(raw);

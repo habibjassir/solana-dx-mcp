@@ -1,7 +1,8 @@
 // Shared helpers for tool definitions (frozen for wave 2).
+import path from "node:path";
 import { loadIdl } from "../anchor/idl.ts";
 import type { Idl } from "../anchor/idl-types.ts";
-import { resolveWorkspace } from "../anchor/workspace.ts";
+import { isInside, PROGRAM_NAME_RE, resolveWorkspace } from "../anchor/workspace.ts";
 import type { AnchorProgramRef, AnchorWorkspace } from "../anchor/workspace.ts";
 import { ToolInputError } from "../mcp/types.ts";
 import type { JsonSchema, ToolContext } from "../mcp/types.ts";
@@ -44,7 +45,14 @@ export async function loadProgram(ctx: ToolContext, name: string, workspace?: st
   if (!program.idlPath) {
     throw new ToolInputError(`No IDL found for "${program.name}". Run \`anchor build\` to generate target/idl/${program.name}.json.`);
   }
-  const idl = await asInputErrors(() => loadIdl(program.idlPath as string));
+  // Defense in depth: only ever open <root>/target/idl/<name>.json (loadWorkspace already checked
+  // the name, symlinks and real paths).
+  const idlPath = program.idlPath;
+  const idlDir = path.join(ws.root, "target", "idl");
+  if (!PROGRAM_NAME_RE.test(program.name) || path.dirname(path.resolve(idlPath)) !== path.resolve(idlDir) || !isInside(idlDir, idlPath)) {
+    throw new ToolInputError(`Refusing to load the IDL for "${program.name}": it is not inside target/idl.`);
+  }
+  const idl = await asInputErrors(() => loadIdl(idlPath));
   const cluster = ws.provider?.cluster?.toLowerCase();
   const address =
     idl.address ||
