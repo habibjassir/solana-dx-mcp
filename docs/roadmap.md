@@ -16,3 +16,5 @@
 - **More PDA seed types from IDL args:** options, enums, non-u8 vectors and floats are rejected for now; rare in practice.
 - **Cancelling a running tool call:** all current tools finish in milliseconds; needed once RPC calls arrive in 002.
 - **PowerShell-safe quoting in the guided-mode command line:** values containing single quotes are quoted for POSIX shells only.
+- **Program names differing only by `-` and `_`:** Anchor.toml `my-prog` and `target/idl/my_prog.json` are listed as two programs; merge them once real workspaces show the pattern.
+- **Hard links and swaps during a read:** IDL files with more than one link are refused and the real path is checked right before reading; a file swapped in the instant between that check and the read is not covered.
