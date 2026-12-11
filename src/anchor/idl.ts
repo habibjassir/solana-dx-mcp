@@ -267,6 +267,8 @@ function legacyConstSeed(s: Json, at: string): number[] {
 const B58_ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
 
 function base58Decode(text: string, at: string): number[] {
+  // A 32-byte key is at most 44 characters; refuse longer input before the quadratic decode.
+  if (text.length > 44) fail(at, "Public key seed is too long to be a base58 public key");
   const out: number[] = [];
   for (const ch of text) {
     let carry = B58_ALPHABET.indexOf(ch);
@@ -467,6 +469,7 @@ export async function loadIdl(filePath: string): Promise<Idl> {
     if (info.isSymbolicLink()) throw new Error(`Refusing to open ${file}: IDL files must not be symbolic links`);
     if (!info.isFile()) throw new Error(`Cannot read IDL file ${file} (not a regular file)`);
     if (info.size > MAX_IDL_FILE_BYTES) throw new Error(`IDL file ${file} is too large (over 16 MiB)`);
+    if (info.nlink > 1) throw new Error(`Refusing to open ${file}: IDL files must not be hard links`);
     text = await readFile(filePath, "utf8");
   } catch (err) {
     const code = (err as NodeJS.ErrnoException).code;

@@ -164,6 +164,10 @@ export async function loadWorkspace(root: string): Promise<AnchorWorkspace> {
         warnings.push(`Skipped target/idl/${JSON.stringify(file)}: names may only contain letters, digits, "_" and "-".`);
         continue;
       }
+      if (isKeypairStem(stem)) {
+        warnings.push(`Skipped target/idl/${file}: keypair file names are never read.`);
+        continue;
+      }
       const full = path.join(idlDir, file);
       if (!(await isSafeIdlFile(idlDir, realIdlDir, full))) {
         if (await isFile(full)) warnings.push(`Skipped target/idl/${file}: not a regular file inside target/idl, or larger than 16 MiB.`);
@@ -174,7 +178,7 @@ export async function loadWorkspace(root: string): Promise<AnchorWorkspace> {
 
     for (const program of byName.values()) {
       const candidate = path.join(idlDir, `${program.name}.json`);
-      if (await isSafeIdlFile(idlDir, realIdlDir, candidate)) program.idlPath = candidate;
+      if (!isKeypairStem(program.name) && await isSafeIdlFile(idlDir, realIdlDir, candidate)) program.idlPath = candidate;
     }
   }
 
@@ -206,4 +210,10 @@ export async function resolveWorkspace(
   const root = await findWorkspaceRoot(ctx.cwd);
   if (root === null) throw new Error(`No Anchor workspace found from ${path.resolve(ctx.cwd)} or its parent directories. ${hint}`);
   return loadWorkspace(root);
+}
+
+/** `id` and `*-keypair` are Solana keypair file names; such files are never opened. */
+function isKeypairStem(stem: string): boolean {
+  const lower = stem.toLowerCase();
+  return lower === "id" || lower.endsWith("-keypair");
 }

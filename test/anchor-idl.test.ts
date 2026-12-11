@@ -380,3 +380,15 @@ test("loadIdl refuses keypair files, symlinks and oversized files without readin
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test("legacy publicKey seeds longer than 44 characters are refused before decoding", () => {
+  const started = Date.now();
+  assert.throws(
+    () => normalizeIdl({
+      version: "0.1.0", name: "x",
+      instructions: [{ name: "a", accounts: [{ name: "p", isMut: false, isSigner: false, pda: { seeds: [{ kind: "const", type: "publicKey", value: "z".repeat(100_000) }] } }], args: [] }],
+    }),
+    /too long/,
+  );
+  assert.ok(Date.now() - started < 100);
+});

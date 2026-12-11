@@ -99,3 +99,9 @@ test("isOnCurve: ed25519 base point and small cases", () => {
   assert.equal(isOnCurve(two), false);
   assert.equal(isOnCurve(new Uint8Array(31)), false);
 });
+
+test("base58Decode refuses overlong input quickly", () => {
+  const started = Date.now();
+  assert.throws(() => base58Decode("z".repeat(200_000)), /longer than 1024/);
+  assert.ok(Date.now() - started < 100);
+});

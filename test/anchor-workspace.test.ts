@@ -252,3 +252,22 @@ test("loadWorkspace ignores a target/idl directory that links outside the worksp
     assert.ok(ws.warnings?.some((w) => /resolves outside the workspace/.test(w)));
   });
 });
+
+test("keypair-named files in target/idl are skipped with a warning", async () => {
+  const { mkdtemp, mkdir, writeFile, rm } = await import("node:fs/promises");
+  const os = await import("node:os");
+  const pathMod = await import("node:path");
+  const root = await mkdtemp(pathMod.join(os.tmpdir(), "sdx-keyname-"));
+  try {
+    await writeFile(pathMod.join(root, "Anchor.toml"), '[programs.localnet]\nid = "11111111111111111111111111111111"\n');
+    await mkdir(pathMod.join(root, "target", "idl"), { recursive: true });
+    await writeFile(pathMod.join(root, "target", "idl", "id.json"), "[1,2,3]");
+    await writeFile(pathMod.join(root, "target", "idl", "deploy-keypair.json"), "[1,2,3]");
+    const ws = await loadWorkspace(root);
+    for (const p of ws.programs) assert.equal(p.idlPath, undefined, `${p.name} must not get an IDL path`);
+    assert.ok(ws.programs.every((p) => p.name !== "deploy-keypair"));
+    assert.ok((ws.warnings ?? []).some((w) => w.includes("keypair")));
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

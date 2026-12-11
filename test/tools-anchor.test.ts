@@ -287,7 +287,11 @@ test("anchor_get_idl never reads files outside target/idl via Anchor.toml progra
     }
     const listed = await listProgramsTool.handler({ workspace: root }, toolCtx);
     assert.ok(!text(listed).includes("SECRET"));
-    assert.ok(!JSON.stringify(listed.structuredContent).includes("outside"));
+    const structured = listed.structuredContent as { programs: { name: string; idl: string | null }[]; warnings?: string[] };
+    // Rejected names may be echoed in warnings, but never appear as programs or IDL paths.
+    assert.ok(structured.programs.every((p) => !p.name.includes("outside") && !(p.idl ?? "").includes("outside")));
+    assert.ok((structured.warnings ?? []).length > 0, "skipped names are reported as warnings");
+    assert.match(text(listed), /warning: /);
   });
 });
 

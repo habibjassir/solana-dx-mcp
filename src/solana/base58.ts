@@ -31,8 +31,14 @@ export function base58Encode(bytes: Uint8Array): string {
 }
 
 /** Decodes a base58 string. Throws on an empty string or characters outside the alphabet. */
+/** Longest input base58Decode accepts; decoding is quadratic and Solana values are far shorter. */
+export const MAX_BASE58_TEXT_LENGTH = 1024;
+
 export function base58Decode(text: string): Uint8Array {
   if (text.length === 0) throw new Error("Invalid base58: empty string.");
+  if (text.length > MAX_BASE58_TEXT_LENGTH) {
+    throw new Error(`Invalid base58: input is longer than ${MAX_BASE58_TEXT_LENGTH} characters.`);
+  }
 
   let zeros = 0;
   while (zeros < text.length && text[zeros] === "1") zeros++;

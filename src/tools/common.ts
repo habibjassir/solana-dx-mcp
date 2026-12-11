@@ -1,4 +1,5 @@
 // Shared helpers for tool definitions (frozen for wave 2).
+import { realpath } from "node:fs/promises";
 import path from "node:path";
 import { loadIdl } from "../anchor/idl.ts";
 import type { Idl } from "../anchor/idl-types.ts";
@@ -50,6 +51,17 @@ export async function loadProgram(ctx: ToolContext, name: string, workspace?: st
   const idlPath = program.idlPath;
   const idlDir = path.join(ws.root, "target", "idl");
   if (!PROGRAM_NAME_RE.test(program.name) || path.dirname(path.resolve(idlPath)) !== path.resolve(idlDir) || !isInside(idlDir, idlPath)) {
+    throw new ToolInputError(`Refusing to load the IDL for "${program.name}": it is not inside target/idl.`);
+  }
+  // Re-check the real path right before reading: target/idl may have been swapped for a link since loadWorkspace.
+  let realIdl: string;
+  try {
+    realIdl = await realpath(idlPath);
+  } catch {
+    throw new ToolInputError(`Cannot read the IDL for "${program.name}".`);
+  }
+  const expectedDir = path.join(await realpath(ws.root), "target", "idl");
+  if (path.dirname(realIdl) !== expectedDir) {
     throw new ToolInputError(`Refusing to load the IDL for "${program.name}": it is not inside target/idl.`);
   }
   const idl = await asInputErrors(() => loadIdl(idlPath));

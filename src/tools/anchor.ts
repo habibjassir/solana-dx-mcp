@@ -48,6 +48,7 @@ export const listProgramsTool: ToolDefinition<{ workspace?: string }> = {
     const structured: Record<string, unknown> = { workspace: ws.root };
     if (ws.provider) structured["provider"] = { ...ws.provider };
     structured["programs"] = programs;
+    if (ws.warnings && ws.warnings.length > 0) structured["warnings"] = [...ws.warnings];
 
     const lines: string[] = [`Anchor workspace: ${ws.root}`];
     if (ws.provider) {
@@ -68,6 +69,7 @@ export const listProgramsTool: ToolDefinition<{ workspace?: string }> = {
         lines.push(`  ${p.name.padEnd(width)}  ${idl}  ${addr}`);
       }
     }
+    for (const warning of ws.warnings ?? []) lines.push(`warning: ${warning}`);
     return ok(lines.join("\n"), structured);
   },
 };
