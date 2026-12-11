@@ -1,0 +1,146 @@
+// Anchor workspace discovery. Reads Anchor.toml and lists target/idl/*.json.
+// Never opens keypair files (target/deploy/*-keypair.json) or the provider wallet.
+import { readFile, readdir, stat } from "node:fs/promises";
+import path from "node:path";
+import { parseToml } from "./toml.ts";
+import type { TomlValue } from "./toml.ts";
+
+export interface AnchorProgramRef {
+  name: string;
+  addresses: Record<string, string>;
+  idlPath?: string;
+}
+
+export interface AnchorWorkspace {
+  root: string;
+  provider?: { cluster?: string; wallet?: string };
+  programs: AnchorProgramRef[];
+}
+
+const ANCHOR_TOML = "Anchor.toml";
+
+async function isFile(p: string): Promise<boolean> {
+  try {
+    return (await stat(p)).isFile();
+  } catch {
+    return false;
+  }
+}
+
+async function isDirectory(p: string): Promise<boolean> {
+  try {
+    return (await stat(p)).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
+function asTable(value: TomlValue | undefined): Record<string, TomlValue> | undefined {
+  return typeof value === "object" && value !== null && !Array.isArray(value) ? value : undefined;
+}
+
+export async function findWorkspaceRoot(startDir: string): Promise<string | null> {
+  let dir = path.resolve(startDir);
+  for (;;) {
+    if (await isFile(path.join(dir, ANCHOR_TOML))) return dir;
+    const parent = path.dirname(dir);
+    if (parent === dir) return null;
+    dir = parent;
+  }
+}
+
+export async function loadWorkspace(root: string): Promise<AnchorWorkspace> {
+  const absRoot = path.resolve(root);
+  const tomlPath = path.join(absRoot, ANCHOR_TOML);
+  let text: string;
+  try {
+    text = await readFile(tomlPath, "utf8");
+  } catch {
+    throw new Error(`Cannot read ${ANCHOR_TOML} in ${absRoot}.`);
+  }
+  let config: Record<string, TomlValue>;
+  try {
+    config = parseToml(text);
+  } catch (err) {
+    throw new Error(`Invalid ${ANCHOR_TOML}: ${(err as Error).message}`, { cause: err });
+  }
+
+  const workspace: AnchorWorkspace = { root: absRoot, programs: [] };
+
+  const providerTable = asTable(config["provider"]);
+  if (providerTable) {
+    const provider: { cluster?: string; wallet?: string } = {};
+    const cluster = providerTable["cluster"];
+    const wallet = providerTable["wallet"];
+    if (typeof cluster === "string") provider.cluster = cluster;
+    if (typeof wallet === "string") provider.wallet = wallet; // reported only, never read
+    workspace.provider = provider;
+  }
+
+  const byName = new Map<string, AnchorProgramRef>();
+  const ref = (name: string): AnchorProgramRef => {
+    let r = byName.get(name);
+    if (!r) {
+      r = { name, addresses: {} };
+      byName.set(name, r);
+    }
+    return r;
+  };
+
+  const programsTable = asTable(config["programs"]);
+  if (programsTable) {
+    for (const [cluster, entries] of Object.entries(programsTable)) {
+      const table = asTable(entries);
+      if (!table) continue;
+      for (const [name, value] of Object.entries(table)) {
+        // `name = "<address>"` or `name = { address = "<address>", idl = "..." }`
+        const address = typeof value === "string" ? value : asTable(value)?.["address"];
+        if (typeof address === "string") ref(name).addresses[cluster] = address;
+      }
+    }
+  }
+
+  const idlDir = path.join(absRoot, "target", "idl");
+  if (await isDirectory(idlDir)) {
+    const files = await readdir(idlDir);
+    for (const file of files) {
+      if (path.extname(file).toLowerCase() !== ".json") continue;
+      const full = path.join(idlDir, file);
+      if (!(await isFile(full))) continue;
+      ref(path.basename(file, path.extname(file)));
+    }
+  }
+
+  for (const program of byName.values()) {
+    const candidate = path.join(idlDir, `${program.name}.json`);
+    if (await isFile(candidate)) program.idlPath = candidate;
+  }
+
+  workspace.programs = [...byName.values()].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+  return workspace;
+}
+
+export async function resolveWorkspace(
+  ctx: { cwd: string; env: Readonly<Record<string, string | undefined>> },
+  override?: string,
+): Promise<AnchorWorkspace> {
+  const hint =
+    "Hint: run from inside an Anchor project (a directory containing Anchor.toml), pass a workspace path, or set SOLANA_DX_WORKSPACE.";
+  const envValue = ctx.env["SOLANA_DX_WORKSPACE"];
+  const explicit = override !== undefined && override !== "" ? override : envValue !== undefined && envValue !== "" ? envValue : undefined;
+
+  if (explicit !== undefined) {
+    let start = path.resolve(ctx.cwd, explicit);
+    if (await isFile(start)) start = path.dirname(start);
+    const root = (await isDirectory(start)) ? await findWorkspaceRoot(start) : null;
+    if (root === null) {
+      const source = override !== undefined && override !== "" ? "the given workspace path" : "SOLANA_DX_WORKSPACE";
+      throw new Error(`No Anchor workspace found at ${start} (from ${source}). ${hint}`);
+    }
+    return loadWorkspace(root);
+  }
+
+  const root = await findWorkspaceRoot(ctx.cwd);
+  if (root === null) throw new Error(`No Anchor workspace found from ${path.resolve(ctx.cwd)} or its parent directories. ${hint}`);
+  return loadWorkspace(root);
+}
