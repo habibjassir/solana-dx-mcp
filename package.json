@@ -25,7 +25,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "node --test \"test/**/*.test.ts\"",
     "privacy": "node scripts/privacy-scan.ts",
-    "verify": "npm audit --omit=dev && npm run privacy && npm run typecheck && npm test && npm run build"
+    "verify": "npm audit --omit=dev && npm run privacy && npm run typecheck && npm run build && npm test"
   },
   "dependencies": {
     "@noble/curves": "2.5.0",

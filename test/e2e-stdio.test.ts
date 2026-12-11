@@ -2,12 +2,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
+import { existsSync } from "node:fs";
 import path from "node:path";
 
-const entry = path.join(import.meta.dirname, "..", "src", "index.ts");
 const workspace = path.join(import.meta.dirname, "fixtures", "workspace-basic");
 
-function exchange(messages: object[]): Promise<Record<string, any>[]> {
+function exchange(entry: string, messages: object[]): Promise<Record<string, any>[]> {
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, [entry], { cwd: workspace, stdio: ["pipe", "pipe", "pipe"] });
     let out = "";
@@ -21,8 +21,17 @@ function exchange(messages: object[]): Promise<Record<string, any>[]> {
   });
 }
 
-test("MCP server answers initialize, tools/list and tools/call over stdio", async () => {
-  const replies = await exchange([
+const entries = {
+  source: path.join(import.meta.dirname, "..", "src", "index.ts"),
+  built: path.join(import.meta.dirname, "..", "dist", "index.js"),
+};
+
+for (const [label, entry] of Object.entries(entries)) {
+test(`MCP server (${label}) answers initialize, tools/list and tools/call over stdio`, async () => {
+  if (label === "built" && !existsSync(entry)) {
+    assert.fail("dist/index.js not found: run `npm run build` before the tests");
+  }
+  const replies = await exchange(entry, [
     { jsonrpc: "2.0", id: 0, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "e2e", version: "1" } } },
     { jsonrpc: "2.0", method: "notifications/initialized" },
     { jsonrpc: "2.0", id: 1, method: "tools/list" },
@@ -41,3 +50,4 @@ test("MCP server answers initialize, tools/list and tools/call over stdio", asyn
   assert.match(replies[3]?.result.structuredContent.address, /^[1-9A-HJ-NP-Za-km-z]{32,44}$/);
   assert.equal(replies[4]?.result.structuredContent.lamports, 890880);
 });
+}
