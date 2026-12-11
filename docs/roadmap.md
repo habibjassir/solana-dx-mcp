@@ -1,0 +1,14 @@
+# Roadmap
+
+| Increment | Scope | Milestone |
+|---|---|---|
+| 000 Foundations | Repository, docs, ADR-001, GitHub templates | [000](https://github.com/habibjassir/solana-dx-mcp/issues?q=milestone%3A%22000+Foundations%22) |
+| 001 Offline MVP | Workspace IDLs, PDAs, rent; MCP and CLI | [001](https://github.com/habibjassir/solana-dx-mcp/issues?q=milestone%3A%22001+Offline+MVP%22) |
+| 002 RPC decoding | Borsh decoder, accounts, failed transactions, compute units, Docker validator | [002](https://github.com/habibjassir/solana-dx-mcp/issues?q=milestone%3A%22002+RPC+decoding%22) |
+| 003 Local web UI | Browser UI on 127.0.0.1 | [003](https://github.com/habibjassir/solana-dx-mcp/issues?q=milestone%3A%22003+Local+web+UI%22) |
+
+## Deferred
+
+- **PDA seeds read from on-chain account data:** needs RPC; planned for 002.
+- **Zero-copy account decoding:** uses C layout instead of Borsh; evaluated after 002.
+- **Streamable HTTP transport:** stdio covers local clients.
