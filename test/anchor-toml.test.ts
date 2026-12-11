@@ -173,7 +173,6 @@ test("unsupported features are errors naming the line", () => {
   assertTomlError("ok = 1\ns = '''x'''\n", 2, /multi-line strings/);
   assertTomlError("ok = 1\n\nd = 1979-05-27\n", 3, /dates and times/);
   assertTomlError("t = 07:32:00\n", 1, /dates and times/);
-  assertTomlError("[[test.genesis]]\naddress = \"x\"\n", 1, /array of tables/);
 });
 
 test("syntax errors", () => {
@@ -194,4 +193,94 @@ test("syntax errors", () => {
   assertTomlError("[t\n", 1, /expected "\]"/);
   assertTomlError("a b = 1\n", 1, /expected "="/);
   assertTomlError("a = 1\rb = 2\n", 1, /carriage return|unexpected character/);
+});
+
+test("array of tables: each header appends a new table", () => {
+  const text = '[[fruit]]\nname = "apple"\n\n[[fruit]]\n\n[[fruit]]\nname = "plum"\ncolor = "red"\n';
+  assert.deepEqual(parseToml(text), { fruit: [{ name: "apple" }, {}, { name: "plum", color: "red" }] });
+});
+
+test("array of tables: sub-tables and nested arrays refer to the last element", () => {
+  const text = [
+    "[[fruit]]",
+    'name = "apple"',
+    "[fruit.physical]",
+    'color = "red"',
+    "[[fruit.variety]]",
+    'name = "red delicious"',
+    "[[fruit.variety]]",
+    'name = "granny smith"',
+    "[[fruit]]",
+    'name = "banana"',
+    "[fruit.physical]",
+    'color = "yellow"',
+    "[[fruit.variety]]",
+    'name = "plantain"',
+    "",
+  ].join("\n");
+  assert.deepEqual(parseToml(text), {
+    fruit: [
+      { name: "apple", physical: { color: "red" }, variety: [{ name: "red delicious" }, { name: "granny smith" }] },
+      { name: "banana", physical: { color: "yellow" }, variety: [{ name: "plantain" }] },
+    ],
+  });
+});
+
+test("array of tables: dotted and quoted paths, implicit parents, spacing", () => {
+  const text = '[a]\nx = 1\n[[a.b.c]]\ny = 2\n[[ a . b . c ]] # comment\ny = 3\n[["q.k"]]\nz = true\n';
+  assert.deepEqual(parseToml(text), { a: { x: 1, b: { c: [{ y: 2 }, { y: 3 }] } }, "q.k": [{ z: true }] });
+  assert.deepEqual(parseToml("[[a.b]]\nv = 1\n[a]\nw = 2\n"), { a: { b: [{ v: 1 }], w: 2 } });
+});
+
+test("array of tables errors", () => {
+  assertTomlError("x = 1\n[[x]]\n", 2, /already defined as a value/);
+  assertTomlError("x = [1, 2]\n[[x]]\n", 2, /already defined as a value/);
+  assertTomlError("[x]\na = 1\n[[x]]\n", 3, /already defined as a table/);
+  assertTomlError("[x.y]\n[[x]]\n", 2, /already defined as a table/);
+  assertTomlError("x = { a = 1 }\n[[x]]\n", 2, /already defined as a table/);
+  assertTomlError("[[x]]\na = 1\n[x]\n", 3, /already an array of tables/);
+  assertTomlError("[[x]]\na = 1\na = 2\n", 3, /duplicate key "a"/);
+  assertTomlError("[[x]]\n[x.y]\n[x.y]\n", 3, /duplicate table \[x\.y\]/);
+  assertTomlError("x = [{ a = 1 }]\n[x.y]\n", 2, /not a table/);
+  assertTomlError("[[x]\n", 1, /expected "\]\]"/);
+  assertTomlError("[[x] ]\n", 1, /expected "\]\]"/);
+  assertTomlError("[[]]\n", 1, /invalid character|expected a key/);
+  assertTomlError("[[x]]]\n", 1, /unexpected character/);
+});
+
+test("parses a realistic Anchor.toml with [[test.validator.clone]] and [[test.genesis]]", () => {
+  const text = [
+    "[programs.localnet]",
+    'my_program = "Fg6PaFpoGXkYsidMpWTK6W2BeZ7FEfcYkg476zPFsLnS"',
+    "",
+    "[test]",
+    "startup_wait = 10000",
+    "",
+    "[test.validator]",
+    'url = "https://api.mainnet-beta.solana.com"',
+    "",
+    "[[test.validator.clone]]",
+    'address = "metaqbxxUerdq28cj1RbAWkYQm3ybzjb6a8bt518x1s"',
+    "",
+    "[[test.validator.clone]]",
+    'address = "PwDiXFxQsGra4sFFTT8r1QWRMd4vfumiWC1jfWNfdYT"',
+    "",
+    "[[test.genesis]]",
+    'address = "srmqPvymJeFKQ4zGQed1GFppgkRHL9kaELCbyksJtPX"',
+    'program = "dex.so"',
+    "",
+  ].join("\r\n");
+  const doc = parseToml(text);
+  assert.deepEqual(doc["programs"], { localnet: { my_program: "Fg6PaFpoGXkYsidMpWTK6W2BeZ7FEfcYkg476zPFsLnS" } });
+  assert.deepEqual(doc["test"], {
+    startup_wait: 10000,
+    validator: {
+      url: "https://api.mainnet-beta.solana.com",
+      clone: [
+        { address: "metaqbxxUerdq28cj1RbAWkYQm3ybzjb6a8bt518x1s" },
+        { address: "PwDiXFxQsGra4sFFTT8r1QWRMd4vfumiWC1jfWNfdYT" },
+      ],
+    },
+    genesis: [{ address: "srmqPvymJeFKQ4zGQed1GFppgkRHL9kaELCbyksJtPX", program: "dex.so" }],
+  });
 });

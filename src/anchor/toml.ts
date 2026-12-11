@@ -1,8 +1,8 @@
 // Minimal TOML subset parser, enough for Anchor.toml (Anchor 0.29-0.31).
-// Supported: comments, [table] / [a.b] / [a."quoted"] headers, bare/quoted/dotted keys,
-// basic and literal strings, integers (decimal, hex, octal, binary, with "_"), floats,
-// booleans, arrays (multi-line, trailing comma) and inline tables. CRLF and LF.
-// Rejected with a TomlError naming the line: multi-line strings, dates/times, [[array tables]].
+// Supported: comments, [table] / [a.b] / [a."quoted"] headers, [[array.of.tables]] headers,
+// bare/quoted/dotted keys, basic and literal strings, integers (decimal, hex, octal, binary,
+// with "_"), floats, booleans, arrays (multi-line, trailing comma) and inline tables. CRLF and LF.
+// Rejected with a TomlError naming the line: multi-line strings, dates/times.
 
 export type TomlValue = string | number | boolean | TomlValue[] | { [key: string]: TomlValue };
 
@@ -38,6 +38,8 @@ class Parser {
   private readonly headerTables = new WeakSet<TomlTable>();
   private readonly dottedTables = new WeakSet<TomlTable>();
   private readonly closedTables = new WeakSet<TomlTable>();
+  // Arrays created by [[header]] (extensible); static arrays from values are not.
+  private readonly arrayTables = new WeakSet<TomlValue[]>();
 
   constructor(text: string) {
     this.src = text.replace(/\r\n/g, "\n");
@@ -123,36 +125,74 @@ class Parser {
   private parseHeader(): void {
     const start = this.pos;
     this.pos++; // [
-    if (this.peek() === "[") this.fail("array of tables ([[...]]) is not supported", start);
+    const isArray = this.peek() === "[";
+    if (isArray) this.pos++;
     this.skipSpaces();
     const path = this.parseKeyPath();
     this.skipSpaces();
-    if (this.peek() !== "]") this.fail('expected "]" to close table header');
-    this.pos++;
+    if (isArray) {
+      if (this.peek() !== "]" || this.peek(1) !== "]") this.fail('expected "]]" to close array of tables header');
+      this.pos += 2;
+    } else {
+      if (this.peek() !== "]") this.fail('expected "]" to close table header');
+      this.pos++;
+    }
+    const name = path.join(".");
 
     let table = this.root;
-    path.forEach((key, i) => {
-      const last = i === path.length - 1;
+    for (let i = 0; i < path.length - 1; i++) {
+      const key = path[i] as string;
       const existing = Object.hasOwn(table, key) ? table[key] : undefined;
       if (existing === undefined) {
         const created: TomlTable = {};
         setOwn(table, key, created);
-        if (last) this.headerTables.add(created);
         table = created;
-        return;
-      }
-      if (!isTable(existing) || this.closedTables.has(existing)) {
+      } else if (Array.isArray(existing) && this.arrayTables.has(existing)) {
+        // Sub-tables of an array of tables refer to its last element.
+        table = existing[existing.length - 1] as TomlTable;
+      } else if (isTable(existing) && !this.closedTables.has(existing)) {
+        table = existing;
+      } else {
         this.fail(`key "${path.slice(0, i + 1).join(".")}" is already defined and is not a table`, start);
       }
-      if (last) {
-        if (this.headerTables.has(existing) || this.dottedTables.has(existing)) {
-          this.fail(`duplicate table [${path.join(".")}]`, start);
-        }
-        this.headerTables.add(existing);
+    }
+
+    const key = path[path.length - 1] as string;
+    const existing = Object.hasOwn(table, key) ? table[key] : undefined;
+    if (isArray) {
+      const element: TomlTable = {};
+      this.headerTables.add(element);
+      if (existing === undefined) {
+        const array: TomlValue[] = [element];
+        this.arrayTables.add(array);
+        setOwn(table, key, array);
+      } else if (Array.isArray(existing) && this.arrayTables.has(existing)) {
+        existing.push(element);
+      } else {
+        this.fail(`cannot define array of tables [[${name}]]: key "${name}" is already defined as ${isTable(existing) ? "a table" : "a value"}`, start);
       }
-      table = existing;
-    });
-    this.current = table;
+      this.current = element;
+      return;
+    }
+
+    if (existing === undefined) {
+      const created: TomlTable = {};
+      setOwn(table, key, created);
+      this.headerTables.add(created);
+      this.current = created;
+      return;
+    }
+    if (Array.isArray(existing) && this.arrayTables.has(existing)) {
+      this.fail(`cannot define table [${name}]: key "${name}" is already an array of tables`, start);
+    }
+    if (!isTable(existing) || this.closedTables.has(existing)) {
+      this.fail(`key "${name}" is already defined and is not a table`, start);
+    }
+    if (this.headerTables.has(existing) || this.dottedTables.has(existing)) {
+      this.fail(`duplicate table [${name}]`, start);
+    }
+    this.headerTables.add(existing);
+    this.current = existing;
   }
 
   private parseKeyPath(): string[] {

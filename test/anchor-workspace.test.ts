@@ -87,6 +87,34 @@ test("workspace without provider or target/idl, with inline-table program entrie
   });
 });
 
+test("loadWorkspace accepts Anchor.toml with [[test.validator.clone]] and [[test.genesis]]", async () => {
+  await withTempDir(async (dir) => {
+    await writeFile(
+      path.join(dir, "Anchor.toml"),
+      [
+        "[programs.localnet]",
+        'counter = "C111"',
+        "[provider]",
+        'cluster = "Localnet"',
+        'wallet = "~/.config/solana/id.json"',
+        "[test.validator]",
+        'url = "https://api.mainnet-beta.solana.com"',
+        "[[test.validator.clone]]",
+        'address = "metaqbxxUerdq28cj1RbAWkYQm3ybzjb6a8bt518x1s"',
+        "[[test.validator.clone]]",
+        'address = "PwDiXFxQsGra4sFFTT8r1QWRMd4vfumiWC1jfWNfdYT"',
+        "[[test.genesis]]",
+        'address = "srmqPvymJeFKQ4zGQed1GFppgkRHL9kaELCbyksJtPX"',
+        'program = "dex.so"',
+        "",
+      ].join("\n"),
+    );
+    const ws = await loadWorkspace(dir);
+    assert.deepEqual(ws.provider, { cluster: "Localnet", wallet: "~/.config/solana/id.json" });
+    assert.deepEqual(ws.programs, [{ name: "counter", addresses: { localnet: "C111" } }]);
+  });
+});
+
 test("loadWorkspace reports invalid Anchor.toml with the line", async () => {
   await withTempDir(async (dir) => {
     await writeFile(path.join(dir, "Anchor.toml"), "[provider]\ncluster = Localnet\n");
