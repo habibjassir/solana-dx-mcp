@@ -13,6 +13,10 @@ import { asInputErrors, loadProgram, suggestPrograms, workspaceProperty } from "
 
 const MAX_USER_SEEDS = MAX_SEEDS - 1;
 const PLANNED_ONCHAIN = "needs on-chain account data (planned for increment 002)";
+/** Input length caps: generous for real names and values, small enough to keep parsing cheap. */
+const MAX_PROGRAM_ID_LENGTH = 64;
+const MAX_VALUE_LENGTH = 128;
+const MAX_NAME_LENGTH = 128;
 
 function toHex(bytes: Uint8Array): string {
   return Buffer.from(bytes).toString("hex");
@@ -50,7 +54,10 @@ export function parseSeedArg(raw: string): { type: SeedType; value: string } {
   return { type: type as SeedType, value };
 }
 
-/** Parses repeated CLI "name=value" pairs (split on the first "=") into an object. */
+/**
+ * Parses repeated CLI "name=value" pairs (split on the first "=") into a plain object.
+ * Keys are defined as own properties, so names like "__proto__" are kept instead of dropped.
+ */
 export function parsePairs(raw: string[], flag: string, valueHint: string): Record<string, string> {
   const out: Record<string, string> = {};
   for (const item of raw) {
@@ -61,7 +68,7 @@ export function parsePairs(raw: string[], flag: string, valueHint: string): Reco
         `Invalid --${flag} value ${JSON.stringify(item)}: expected "name=${valueHint}", for example --${flag} name=${valueHint}.`,
       );
     }
-    out[name] = item.slice(eq + 1).trim();
+    Object.defineProperty(out, name, { value: item.slice(eq + 1).trim(), enumerable: true, writable: true, configurable: true });
   }
   return out;
 }
@@ -111,12 +118,15 @@ export const derivePdaTool: ToolDefinition<DeriveInput> = {
       programId: {
         type: "string",
         minLength: 1,
+        maxLength: MAX_PROGRAM_ID_LENGTH,
         description: "Program id as a base58 address, or the name of a program in the Anchor workspace (its address is read from the IDL or Anchor.toml).",
       },
       seeds: {
         type: "array",
         maxItems: MAX_USER_SEEDS,
-        description: `Seeds in order (at most ${MAX_USER_SEEDS}; each encodes to at most 32 bytes). The bump is found automatically.`,
+        description:
+          `Seeds in order (at most ${MAX_USER_SEEDS}; each encodes to at most 32 bytes); the bump is found automatically. ` +
+          `MCP: [{"type": "string", "value": "vault"}, {"type": "pubkey", "value": "<pubkey>"}]; CLI: --seeds string:vault --seeds pubkey:<pubkey> (repeatable, in order).`,
         items: {
           type: "object",
           properties: {
@@ -126,7 +136,7 @@ export const derivePdaTool: ToolDefinition<DeriveInput> = {
               description:
                 "How to encode the value: string (UTF-8), pubkey (base58, 32 bytes), bool (true/false), u8..u128 / i8..i128 (decimal, little-endian), bytes_hex, bytes_base58.",
             },
-            value: { type: "string", description: "Seed value as text, interpreted according to type." },
+            value: { type: "string", maxLength: MAX_VALUE_LENGTH, description: "Seed value as text, interpreted according to type." },
           },
           required: ["type", "value"],
           additionalProperties: false,
@@ -240,6 +250,8 @@ class IdlPdaResolver {
   private readonly args: Map<string, string>;
   private readonly accounts: Map<string, string>;
   private readonly stack: string[] = [];
+  /** Derived PDAs by account path (null when inputs are missing), so shared seeds are derived once per run. */
+  private readonly derived = new Map<string, Derived | null>();
   private readonly idl: Idl;
   private readonly ix: IdlInstruction;
   private readonly defaultProgram: string | undefined;
@@ -259,13 +271,13 @@ class IdlPdaResolver {
     this.accounts = new Map(Object.entries(accounts).map(([k, v]) => [normKey(k), v]));
   }
 
-  findAccount(path: string): FlatAccount | undefined {
-    return (
-      this.flat.find((a) => a.path === path) ??
-      this.flat.find((a) => normKey(a.path) === normKey(path)) ??
-      this.flat.find((a) => a.name === path) ??
-      this.flat.find((a) => normKey(a.name) === normKey(path))
-    );
+  /** Accounts matching a seed path: by full path first, then by short name (which may match several). */
+  findAccounts(path: string): FlatAccount[] {
+    let matches = this.flat.filter((a) => a.path === path);
+    if (matches.length === 0) matches = this.flat.filter((a) => normKey(a.path) === normKey(path));
+    if (matches.length === 0) matches = this.flat.filter((a) => a.name === path);
+    if (matches.length === 0) matches = this.flat.filter((a) => normKey(a.name) === normKey(path));
+    return matches;
   }
 
   private addMissing(key: string, line: string): void {
@@ -371,7 +383,15 @@ class IdlPdaResolver {
       return null;
     }
 
-    const acc = this.findAccount(path);
+    const matches = this.findAccounts(path);
+    if (matches.length > 1) {
+      this.addMissing(
+        `account:${normKey(path)}`,
+        `account "${path}" is ambiguous (${matches.map((a) => a.path).join(", ")}); pass accounts: { "${path}": "<pubkey>" } (MCP) or --accounts ${path}=<pubkey> (CLI)`,
+      );
+      return null;
+    }
+    const acc = matches[0];
     if (acc) {
       const given = this.accounts.get(normKey(acc.path)) ?? this.accounts.get(normKey(acc.name));
       if (given !== undefined) return { bytes: this.userPubkey(acc.path, given), description: `account ${acc.path} = ${given.trim()}` };
@@ -430,6 +450,14 @@ class IdlPdaResolver {
   derive(acc: FlatAccount): Derived | null {
     const pda = acc.pda;
     if (!pda) throw new ToolInputError(`Account "${acc.path}" is not a PDA.`);
+    const cached = this.derived.get(acc.path);
+    if (cached !== undefined) return cached;
+    const result = this.deriveUncached(acc, pda);
+    this.derived.set(acc.path, result);
+    return result;
+  }
+
+  private deriveUncached(acc: FlatAccount, pda: NonNullable<FlatAccount["pda"]>): Derived | null {
     this.stack.push(acc.path);
     try {
       const resolved = pda.seeds.map((s) => ({ kind: s.kind, r: this.resolveSeed(s) }));
@@ -489,24 +517,28 @@ export const pdaFromIdlTool: ToolDefinition<FromIdlInput> = {
   inputSchema: {
     type: "object",
     properties: {
-      program: { type: "string", minLength: 1, description: "Name of the program in the Anchor workspace (as in Anchor.toml or target/idl)." },
-      instruction: { type: "string", minLength: 1, description: "Instruction name as in the IDL (snake_case and camelCase are both accepted)." },
+      program: { type: "string", minLength: 1, maxLength: MAX_NAME_LENGTH, description: "Name of the program in the Anchor workspace (as in Anchor.toml or target/idl)." },
+      instruction: { type: "string", minLength: 1, maxLength: MAX_NAME_LENGTH, description: "Instruction name as in the IDL (snake_case and camelCase are both accepted)." },
       account: {
         type: "string",
         minLength: 1,
+        maxLength: MAX_NAME_LENGTH,
         description: "Instruction account to derive: its name, or its dotted path for accounts inside a composite (e.g. vault_accounts.vault).",
       },
       args: {
         type: "object",
-        additionalProperties: { type: "string" },
+        additionalProperties: { type: "string", maxLength: MAX_VALUE_LENGTH },
         description:
-          "Instruction argument values used by arg seeds, keyed by seed path (e.g. {\"vault_id\": \"7\"}, or a dotted path into a struct argument). " +
-          "Integers in decimal, bools as true/false, pubkeys in base58, byte arrays in hex.",
+          "Instruction argument values used by arg seeds, keyed by seed path (a dotted path reaches into a struct argument). " +
+          "Integers in decimal, bools as true/false, pubkeys in base58, byte arrays in hex. " +
+          "MCP: {\"vault_id\": \"7\"}; CLI: --args vault_id=7 (repeatable).",
       },
       accounts: {
         type: "object",
-        additionalProperties: { type: "string" },
-        description: "Base58 pubkeys for accounts used by account seeds, keyed by account path or name (e.g. {\"authority\": \"<pubkey>\"}).",
+        additionalProperties: { type: "string", maxLength: MAX_VALUE_LENGTH },
+        description:
+          "Base58 pubkeys for accounts used by account seeds, keyed by account path or name. " +
+          "MCP: {\"authority\": \"<pubkey>\"}; CLI: --accounts authority=<pubkey> (repeatable).",
       },
       workspace: workspaceProperty,
     },

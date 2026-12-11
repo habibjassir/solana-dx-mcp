@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { base58Decode, base58Encode } from "../src/solana/base58.ts";
-import { isOnCurve, parsePubkey, PUBKEY_LENGTH } from "../src/solana/pubkey.ts";
+import { isOnCurve, MAX_PUBKEY_TEXT_LENGTH, parsePubkey, PUBKEY_LENGTH } from "../src/solana/pubkey.ts";
 
 const hex = (bytes: Uint8Array): string => Buffer.from(bytes).toString("hex");
 const fromHex = (text: string): Uint8Array => Uint8Array.from(Buffer.from(text, "hex"));
@@ -69,6 +69,16 @@ test("parsePubkey rejects wrong lengths and invalid text", () => {
   assert.throws(() => parsePubkey("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DAA"), /Invalid public key/);
   assert.throws(() => parsePubkey("0OIl"), /Invalid public key/);
   assert.throws(() => parsePubkey(""), /Invalid public key/);
+});
+
+test("parsePubkey rejects text longer than 44 characters before decoding", () => {
+  assert.equal(MAX_PUBKEY_TEXT_LENGTH, 44);
+  assert.throws(() => parsePubkey("1".repeat(45)), /45 characters, a base58 public key has at most 44/);
+  const started = performance.now();
+  assert.throws(() => parsePubkey("z".repeat(50_000)), (e: unknown) => e instanceof Error && /at most 44/.test(e.message) && e.message.length < 300);
+  assert.ok(performance.now() - started < 100, "long input is rejected without decoding");
+  // Surrounding whitespace does not count.
+  assert.equal(parsePubkey(`  TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA  `).length, 32);
 });
 
 test("isOnCurve: ed25519 base point and small cases", () => {

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { encodeSeed, SEED_TYPES } from "../src/solana/seeds.ts";
+import { encodeSeed, MAX_BASE58_SEED_TEXT_LENGTH, SEED_TYPES } from "../src/solana/seeds.ts";
 import type { SeedType } from "../src/solana/seeds.ts";
 
 const hex = (bytes: Uint8Array): string => Buffer.from(bytes).toString("hex");
@@ -75,6 +75,15 @@ test("bytes_base58 seeds", () => {
   assert.equal(enc("bytes_base58", "2g"), "61");
   assert.equal(enc("bytes_base58", "112"), "000001");
   assert.throws(() => encodeSeed("bytes_base58", "0"), /Invalid bytes_base58/);
+});
+
+test("bytes_base58 seeds longer than 64 characters are rejected before decoding", () => {
+  assert.equal(MAX_BASE58_SEED_TEXT_LENGTH, 64);
+  assert.equal(encodeSeed("bytes_base58", "1".repeat(64)).length, 64);
+  assert.throws(() => encodeSeed("bytes_base58", "1".repeat(65)), /65 characters, at most 64/);
+  const started = performance.now();
+  assert.throws(() => encodeSeed("bytes_base58", "z".repeat(50_000)), /at most 64/);
+  assert.ok(performance.now() - started < 100, "long input is rejected without decoding");
 });
 
 test("seeds longer than 32 bytes are not rejected here", () => {

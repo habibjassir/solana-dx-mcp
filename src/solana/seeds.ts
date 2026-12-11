@@ -38,6 +38,9 @@ export const SEED_TYPES: readonly SeedType[] = [
   "bytes_base58",
 ];
 
+/** Longest bytes_base58 text accepted; 32 bytes (the seed limit) never need more than 44 characters. */
+export const MAX_BASE58_SEED_TEXT_LENGTH = 64;
+
 const INTEGER_BYTES: Readonly<Record<string, number>> = {
   u8: 1, u16: 2, u32: 4, u64: 8, u128: 16,
   i8: 1, i16: 2, i32: 4, i64: 8, i128: 16,
@@ -97,14 +100,21 @@ export function encodeSeed(type: SeedType, value: string): Uint8Array {
     }
     case "bytes_hex":
       return encodeHex(value);
-    case "bytes_base58":
-      if (value.trim() === "") return new Uint8Array(0);
+    case "bytes_base58": {
+      const text = value.trim();
+      if (text === "") return new Uint8Array(0);
+      if (text.length > MAX_BASE58_SEED_TEXT_LENGTH) {
+        throw new Error(
+          `Invalid bytes_base58 seed: ${text.length} characters, at most ${MAX_BASE58_SEED_TEXT_LENGTH} are accepted (a seed is at most 32 bytes).`,
+        );
+      }
       try {
-        return base58Decode(value.trim());
+        return base58Decode(text);
       } catch (error) {
         const reason = error instanceof Error ? error.message : String(error);
         throw new Error(`Invalid bytes_base58 seed: ${reason}`);
       }
+    }
     default: {
       const size = INTEGER_BYTES[type];
       if (size === undefined) {

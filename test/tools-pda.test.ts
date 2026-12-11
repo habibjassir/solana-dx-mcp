@@ -332,3 +332,100 @@ test("pda_from_idl: cycles and on-chain field seeds are reported as missing", as
     ws.cleanup();
   }
 });
+
+test("pda inputs: string lengths are capped in the schemas", () => {
+  const derive = derivePdaTool.inputSchema;
+  assert.deepEqual(validateInput(derive, { programId: COUNTER_ID, seeds: [{ type: "string", value: "x".repeat(128) }] }), []);
+  assert.notDeepEqual(validateInput(derive, { programId: "1".repeat(65), seeds: [] }), []);
+  assert.notDeepEqual(validateInput(derive, { programId: COUNTER_ID, seeds: [{ type: "string", value: "x".repeat(129) }] }), []);
+  const idl = pdaFromIdlTool.inputSchema;
+  const base = { program: "counter", instruction: "initialize", account: "counter" };
+  assert.deepEqual(validateInput(idl, { ...base, args: { a: "1" }, accounts: { authority: AUTHORITY } }), []);
+  for (const field of ["program", "instruction", "account"] as const) {
+    assert.notDeepEqual(validateInput(idl, { ...base, [field]: "n".repeat(129) }), [], field);
+  }
+  assert.notDeepEqual(validateInput(idl, { ...base, args: { a: "1".repeat(129) } }), []);
+  assert.notDeepEqual(validateInput(idl, { ...base, accounts: { authority: "1".repeat(129) } }), []);
+});
+
+test("pda_derive rejects an overlong program id quickly", async () => {
+  const started = performance.now();
+  await assert.rejects(derivePdaTool.handler({ programId: "z".repeat(50_000), seeds: [] }, ctx), ToolInputError);
+  assert.ok(performance.now() - started < 1000);
+});
+
+test("pda help text documents both MCP and CLI forms", () => {
+  const seeds = derivePdaTool.inputSchema.properties["seeds"]?.description ?? "";
+  assert.match(seeds, /MCP: \[\{"type"/);
+  assert.match(seeds, /CLI: --seeds string:vault/);
+  const args = pdaFromIdlTool.inputSchema.properties["args"]?.description ?? "";
+  assert.match(args, /MCP: \{"vault_id": "7"\}/);
+  assert.match(args, /CLI: --args vault_id=7/);
+  const accounts = pdaFromIdlTool.inputSchema.properties["accounts"]?.description ?? "";
+  assert.match(accounts, /MCP: \{"authority": "<pubkey>"\}/);
+  assert.match(accounts, /CLI: --accounts authority=<pubkey>/);
+});
+
+test("pda idl coerce: keeps a __proto__ key as an own, serializable property", () => {
+  const out = parsePairs(["__proto__=1", "constructor=2"], "args", "value");
+  assert.ok(Object.hasOwn(out, "__proto__"));
+  assert.equal(Object.getPrototypeOf(out), Object.prototype);
+  assert.deepEqual(Object.entries(out), [["__proto__", "1"], ["constructor", "2"]]);
+  assert.equal(JSON.stringify(out), '{"__proto__":"1","constructor":"2"}');
+  assert.deepEqual(validateInput(pdaFromIdlTool.inputSchema, { program: "counter", instruction: "initialize", account: "counter", args: out }), []);
+});
+
+test("pda_from_idl: an ambiguous short account name is reported with its full paths", async () => {
+  const idl = {
+    ...syntheticIdl,
+    instructions: [
+      {
+        name: "nested",
+        discriminator: [1, 2, 3, 4, 5, 6, 7, 8],
+        accounts: [
+          { name: "left", accounts: [{ name: "vault" }] },
+          { name: "right", accounts: [{ name: "vault" }] },
+          { name: "receipt", pda: { seeds: [{ kind: "account", path: "vault" }] } },
+        ],
+        args: [],
+      },
+    ],
+  };
+  const ws = withWorkspace(idl);
+  try {
+    await assert.rejects(
+      pdaFromIdlTool.handler({ program: "counter", instruction: "nested", account: "receipt" }, ws.ctx),
+      /account "vault" is ambiguous \(left\.vault, right\.vault\)/,
+    );
+    // Passing the seed path explicitly resolves it.
+    const s = sc(await pdaFromIdlTool.handler({ program: "counter", instruction: "nested", account: "receipt", accounts: { vault: OTHER } }, ws.ctx));
+    assert.equal(s["address"], expected([parsePubkey(OTHER)], COUNTER_ID).address);
+  } finally {
+    ws.cleanup();
+  }
+});
+
+test("pda_from_idl: nested PDAs shared by several seeds are derived once", { timeout: 10_000 }, async () => {
+  // p0 = [const, authority]; p_i = [p_{i-1}, p_{i-1}]. Without memoization this needs 2^DEPTH derivations.
+  const DEPTH = 40;
+  const accounts: unknown[] = [
+    { name: "authority" },
+    { name: "p0", pda: { seeds: [{ kind: "const", value: c("p") }, { kind: "account", path: "authority" }] } },
+  ];
+  for (let i = 1; i <= DEPTH; i++) {
+    accounts.push({ name: `p${i}`, pda: { seeds: [{ kind: "account", path: `p${i - 1}` }, { kind: "account", path: `p${i - 1}` }] } });
+  }
+  const idl = { ...syntheticIdl, instructions: [{ name: "nested", discriminator: [1, 2, 3, 4, 5, 6, 7, 8], accounts, args: [] }] };
+  const ws = withWorkspace(idl);
+  try {
+    const program = parsePubkey(COUNTER_ID);
+    let prev = findProgramAddress([utf8("p"), parsePubkey(AUTHORITY)], program).address;
+    for (let i = 1; i <= DEPTH; i++) prev = findProgramAddress([prev, prev], program).address;
+    const s = sc(await pdaFromIdlTool.handler({ program: "counter", instruction: "nested", account: `p${DEPTH}`, accounts: { authority: AUTHORITY } }, ws.ctx));
+    assert.equal(s["address"], base58Encode(prev));
+    // A missing input at the bottom is reported once, also without exponential work.
+    await assert.rejects(pdaFromIdlTool.handler({ program: "counter", instruction: "nested", account: `p${DEPTH}` }, ws.ctx), /account "authority"/);
+  } finally {
+    ws.cleanup();
+  }
+});

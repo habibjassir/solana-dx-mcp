@@ -4,20 +4,31 @@ import { ed25519 } from "@noble/curves/ed25519.js";
 import { base58Decode } from "./base58.ts";
 
 export const PUBKEY_LENGTH = 32;
+/** Longest base58 text a 32-byte key can have; longer input is rejected before decoding. */
+export const MAX_PUBKEY_TEXT_LENGTH = 44;
+
+function preview(text: string): string {
+  return JSON.stringify(text.length > 60 ? `${text.slice(0, 60)}...` : text);
+}
 
 /** Parses a base58 public key. Throws unless it decodes to exactly 32 bytes. */
 export function parsePubkey(text: string): Uint8Array {
   const trimmed = text.trim();
+  if (trimmed.length > MAX_PUBKEY_TEXT_LENGTH) {
+    throw new Error(
+      `Invalid public key ${preview(text)}: ${trimmed.length} characters, a base58 public key has at most ${MAX_PUBKEY_TEXT_LENGTH}.`,
+    );
+  }
   let bytes: Uint8Array;
   try {
     bytes = base58Decode(trimmed);
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
-    throw new Error(`Invalid public key ${JSON.stringify(text)}: ${reason}`);
+    throw new Error(`Invalid public key ${preview(text)}: ${reason}`);
   }
   if (bytes.length !== PUBKEY_LENGTH) {
     throw new Error(
-      `Invalid public key ${JSON.stringify(text)}: expected ${PUBKEY_LENGTH} bytes, got ${bytes.length}.`,
+      `Invalid public key ${preview(text)}: expected ${PUBKEY_LENGTH} bytes, got ${bytes.length}.`,
     );
   }
   return bytes;
