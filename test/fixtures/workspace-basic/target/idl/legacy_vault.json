@@ -1,0 +1,103 @@
+{
+  "version": "0.1.0",
+  "name": "legacy_vault",
+  "docs": ["Simple vault written with Anchor 0.29."],
+  "instructions": [
+    {
+      "name": "initializeVault",
+      "accounts": [
+        {
+          "name": "vault",
+          "isMut": true,
+          "isSigner": false,
+          "pda": {
+            "seeds": [
+              { "kind": "const", "type": "string", "value": "vault" },
+              { "kind": "account", "type": "publicKey", "path": "owner" },
+              { "kind": "arg", "type": "u64", "path": "vault_id" }
+            ]
+          }
+        },
+        { "name": "owner", "isMut": true, "isSigner": true },
+        { "name": "systemProgram", "isMut": false, "isSigner": false }
+      ],
+      "args": [
+        { "name": "vaultId", "type": "u64" },
+        { "name": "bump", "type": "u8" }
+      ]
+    },
+    {
+      "name": "withdraw",
+      "accounts": [
+        {
+          "name": "vault",
+          "isMut": true,
+          "isSigner": false,
+          "pda": {
+            "seeds": [
+              { "kind": "const", "type": "string", "value": "vault" },
+              { "kind": "const", "type": "u16", "value": 513 },
+              { "kind": "const", "type": "publicKey", "value": "11111111111111111111111111111111" }
+            ],
+            "programId": { "kind": "const", "type": "publicKey", "value": "BPFLoaderUpgradeab1e11111111111111111111111" }
+          }
+        },
+        { "name": "owner", "isMut": false, "isSigner": true },
+        { "name": "destination", "isMut": true, "isSigner": false, "isOptional": true },
+        {
+          "name": "common",
+          "accounts": [{ "name": "clock", "isMut": false, "isSigner": false }]
+        }
+      ],
+      "args": [
+        { "name": "amount", "type": "u64" },
+        { "name": "memo", "type": { "option": "string" } }
+      ]
+    }
+  ],
+  "accounts": [
+    {
+      "name": "Vault",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          { "name": "owner", "type": "publicKey" },
+          { "name": "vaultId", "type": "u64" },
+          { "name": "balance", "type": "u64" },
+          { "name": "bump", "type": "u8" },
+          { "name": "state", "type": { "defined": "VaultState" } },
+          { "name": "delegates", "type": { "vec": "publicKey" } }
+        ]
+      }
+    }
+  ],
+  "types": [
+    {
+      "name": "VaultState",
+      "type": {
+        "kind": "enum",
+        "variants": [
+          { "name": "Active" },
+          { "name": "Locked", "fields": ["i64"] },
+          { "name": "Closing", "fields": [{ "name": "by", "type": "publicKey" }] }
+        ]
+      }
+    }
+  ],
+  "events": [
+    {
+      "name": "Withdrawn",
+      "fields": [
+        { "name": "vault", "type": "publicKey", "index": false },
+        { "name": "amount", "type": "u64", "index": false }
+      ]
+    }
+  ],
+  "errors": [
+    { "code": 6000, "name": "InsufficientFunds", "msg": "Insufficient funds" },
+    { "code": 6001, "name": "VaultLocked", "msg": "Vault is locked" }
+  ],
+  "metadata": {
+    "address": "BPFLoaderUpgradeab1e11111111111111111111111"
+  }
+}
