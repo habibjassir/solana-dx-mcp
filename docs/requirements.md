@@ -16,3 +16,4 @@ Each requirement links to its issue (scope and acceptance criteria) and to the p
 | RF-010 | Inspect compute units | [#11](https://github.com/habibjassir/solana-dx-mcp/issues/11) | |
 | RF-011 | Local validator via Docker | [#12](https://github.com/habibjassir/solana-dx-mcp/issues/12) | |
 | RF-012 | Local web UI | [#13](https://github.com/habibjassir/solana-dx-mcp/issues/13) | |
+| RF-013 | Real rent from the local validator | [#17](https://github.com/habibjassir/solana-dx-mcp/issues/17) | |
