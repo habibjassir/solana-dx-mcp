@@ -1,0 +1,98 @@
+{
+  "_note": "hand-made",
+  "slot": 4300,
+  "blockTime": 1765400000,
+  "meta": {
+    "err": {
+      "InstructionError": [
+        2,
+        {
+          "Custom": 6000
+        }
+      ]
+    },
+    "fee": 5010,
+    "computeUnitsConsumed": 9700,
+    "logMessages": [
+      "Program ComputeBudget111111111111111111111111111111 invoke [1]",
+      "Program ComputeBudget111111111111111111111111111111 success",
+      "Program ComputeBudget111111111111111111111111111111 invoke [1]",
+      "Program ComputeBudget111111111111111111111111111111 success",
+      "Program Fg6PaFpoGXkYsidMpWTK6W2BeZ7FEfcYkg476zPFsLnS invoke [1]",
+      "Program log: Instruction: Increment",
+      "Program log: AnchorError thrown in programs/counter/src/lib.rs:42. Error Code: Overflow. Error Number: 6000. Error Message: Counter overflow.",
+      "Program Fg6PaFpoGXkYsidMpWTK6W2BeZ7FEfcYkg476zPFsLnS consumed 9400 of 9700 compute units",
+      "Program Fg6PaFpoGXkYsidMpWTK6W2BeZ7FEfcYkg476zPFsLnS failed: custom program error: 0x1770"
+    ],
+    "innerInstructions": [],
+    "loadedAddresses": {
+      "writable": [],
+      "readonly": []
+    },
+    "preBalances": [
+      1000000000,
+      1500000,
+      1,
+      1141440,
+      521498880
+    ],
+    "postBalances": [
+      999994990,
+      1500000,
+      1,
+      1141440,
+      521498880
+    ],
+    "returnData": null
+  },
+  "transaction": {
+    "signatures": [
+      "4gXcUyr5wLqKRMcH9M4vLAH4PmAnQdDCen2GxTZzpKA1v1Yvsh7szVUrpG9Kc6sQ5qRLmzL1BR8qjvgsSnK94tEa"
+    ],
+    "message": {
+      "accountKeys": [
+        "WjZUwFSosVTqo5cwNz35F4N8e6z2hxCcG7iSvGnC5r2",
+        "BemEa9C85xHLSmabvVCA4Ww3HiGqyF6GMHfLkCeGP4pe",
+        "ComputeBudget111111111111111111111111111111",
+        "Fg6PaFpoGXkYsidMpWTK6W2BeZ7FEfcYkg476zPFsLnS",
+        "MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr"
+      ],
+      "header": {
+        "numRequiredSignatures": 1,
+        "numReadonlySignedAccounts": 0,
+        "numReadonlyUnsignedAccounts": 3
+      },
+      "recentBlockhash": "26mD1NBJwu4EDpyLa2fVF34C7MDiRnjv6FfzWjtfQqYv",
+      "instructions": [
+        {
+          "programIdIndex": 2,
+          "accounts": [],
+          "data": "EW1ZaP",
+          "stackHeight": null
+        },
+        {
+          "programIdIndex": 2,
+          "accounts": [],
+          "data": "3tGNFMqHiozw",
+          "stackHeight": null
+        },
+        {
+          "programIdIndex": 3,
+          "accounts": [
+            1,
+            0
+          ],
+          "data": "2NJHBZicVhKD7KzaS5mRAN",
+          "stackHeight": null
+        },
+        {
+          "programIdIndex": 4,
+          "accounts": [],
+          "data": "BzMTMAh",
+          "stackHeight": null
+        }
+      ]
+    }
+  },
+  "version": "legacy"
+}
