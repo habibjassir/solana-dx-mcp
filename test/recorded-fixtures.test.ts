@@ -258,7 +258,7 @@ test("07 SetComputeUnitLimit + burn_compute(200): units arg and CU against the r
   assert.ok((x.computeUnits.consumed ?? 0) >= burnCu.consumed);
 });
 
-test("08 burn_compute over the budget: ProgramFailedToComplete, CU at the limit flagged nearLimit", () => {
+test("08 burn_compute over the budget: ProgramFailedToComplete explained as compute budget exceeded", () => {
   const x = explain("08-burn-compute-exceeded.json");
   assert.equal(x.status, "failed");
   assert.deepEqual(x.warnings, []);
@@ -271,6 +271,9 @@ test("08 burn_compute over the budget: ProgramFailedToComplete, CU at the limit 
   assert.equal(e.customCode, undefined);
   assert.equal(e.anchor, undefined);
   assert.match(e.text, /Program failed to complete/);
+  assert.equal(e.name, "ComputeBudgetExceeded");
+  assert.equal(e.source, "runtime");
+  assert.match(e.message ?? "", /200000 of 200000 compute units/);
   const cu = x.computeUnits.perInstruction[0];
   assert.equal(cu?.consumed, 200000);
   assert.equal(cu?.limit, 200000);

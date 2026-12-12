@@ -446,6 +446,15 @@ export function explainTransaction(tx: RpcTransaction, programs: ReadonlyMap<str
         error.message = error.anchor.message;
         error.source = "log";
       }
+      // Agave reports running out of compute as ProgramFailedToComplete; the frame's failure text says why.
+      const failure = frame ? (deepestFailed(frame) ?? frame).failure : undefined;
+      if (error.name === undefined && failure !== undefined && /exceeded CUs meter/i.test(failure)) {
+        const row = perInstruction[failingIndex];
+        const used = row && row.consumed !== null && row.limit !== null ? ` (${row.consumed} of ${row.limit} compute units)` : "";
+        error.name = "ComputeBudgetExceeded";
+        error.message = `The instruction ran out of compute units${used}. Raise the limit with a Compute Budget SetComputeUnitLimit instruction or reduce the work per instruction.`;
+        error.source = "runtime";
+      }
     }
   }
 
