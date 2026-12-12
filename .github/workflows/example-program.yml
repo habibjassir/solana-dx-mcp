@@ -1,0 +1,100 @@
+name: Example program
+
+# Builds the example Anchor program in examples/counter with the official,
+# digest-pinned Anchor image. Nothing here deploys or signs anything: the
+# program is loaded later at a fixed address on a local validator.
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "examples/counter/**"
+      - ".github/workflows/example-program.yml"
+  push:
+    branches: [develop, main]
+    paths:
+      - "examples/counter/**"
+      - ".github/workflows/example-program.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: example-program-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # solanafoundation/anchor:v1.0.2 (multi-arch index digest)
+  ANCHOR_IMAGE: solanafoundation/anchor:v1.0.2@sha256:05a13b9f0a6d7dd5dc86955dd0e14a098110f12d2862ac5e0cf588049a48841b
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Cache cargo registry and target
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ${{ runner.temp }}/cargo-registry
+            examples/counter/target
+          key: counter-${{ runner.os }}-anchor-1.0.2-${{ hashFiles('examples/counter/Cargo.lock', 'examples/counter/**/Cargo.toml') }}
+          restore-keys: |
+            counter-${{ runner.os }}-anchor-1.0.2-
+
+      - name: Pull Anchor image
+        run: docker pull "$ANCHOR_IMAGE"
+
+      - name: anchor build
+        run: |
+          mkdir -p "$RUNNER_TEMP/cargo-registry"
+          # --ignore-keys: the program id is fixed by declare_id! and no deploy
+          # keypair is committed, so skip the keypair/declare_id comparison.
+          docker run --rm \
+            -v "$PWD/examples/counter:/workdir" \
+            -v "$RUNNER_TEMP/cargo-registry:/root/.cargo/registry" \
+            -w /workdir \
+            "$ANCHOR_IMAGE" \
+            anchor build --ignore-keys
+
+      - name: Fix file ownership and drop keypairs
+        if: always()
+        run: |
+          sudo chown -R "$(id -u):$(id -g)" examples/counter "$RUNNER_TEMP/cargo-registry"
+          # Never keep or upload program keypairs, even throwaway ones.
+          find examples/counter/target -name '*-keypair.json' -print -delete 2>/dev/null || true
+
+      - name: Show artifact checksums
+        working-directory: examples/counter
+        run: |
+          so=target/deploy/counter.so
+          test -f "$so"
+          test -f target/idl/counter.json
+          sum=$(sha256sum "$so" | cut -d' ' -f1)
+          size=$(stat -c %s "$so")
+          echo "counter.so sha256=$sum size=$size bytes"
+          ls -l target/deploy target/idl target/types 2>/dev/null || true
+          {
+            echo "### counter program"
+            echo ""
+            echo "| file | sha256 | bytes |"
+            echo "| --- | --- | --- |"
+            echo "| counter.so | \`$sum\` | $size |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload program artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: counter-program
+          path: |
+            examples/counter/target/deploy/counter.so
+            examples/counter/target/idl/counter.json
+            examples/counter/target/types/
+            examples/counter/Cargo.lock
+            !examples/counter/**/*-keypair.json
+          if-no-files-found: error
+          retention-days: 30

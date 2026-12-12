@@ -1,0 +1,76 @@
+{
+  "_recorded": {
+    "agave": "4.5.0",
+    "anchor": "1.0.2",
+    "case": "increment"
+  },
+  "transaction": {
+    "blockTime": 1797041235,
+    "meta": {
+      "computeUnitsConsumed": 4374,
+      "costUnits": 5746,
+      "err": null,
+      "fee": 5000,
+      "innerInstructions": [],
+      "loadedAddresses": {
+        "readonly": [],
+        "writable": []
+      },
+      "logMessages": [
+        "Program Fg6PaFpoGXkYsidMpWTK6W2BeZ7FEfcYkg476zPFsLnS invoke [1]",
+        "Program log: Instruction: Increment",
+        "Program data: 27W33Fg6csZjGkQsRtkaoOmJNKVOntq8gQmxxqL4jkvznT8MLvnKbAUAAAAAAAAA",
+        "Program Fg6PaFpoGXkYsidMpWTK6W2BeZ7FEfcYkg476zPFsLnS consumed 4374 of 200000 compute units",
+        "Program Fg6PaFpoGXkYsidMpWTK6W2BeZ7FEfcYkg476zPFsLnS success"
+      ],
+      "postBalances": [
+        9998493600,
+        1496400,
+        1141440
+      ],
+      "postTokenBalances": [],
+      "preBalances": [
+        9998498600,
+        1496400,
+        1141440
+      ],
+      "preTokenBalances": [],
+      "rewards": [],
+      "status": {
+        "Ok": null
+      }
+    },
+    "slot": 555,
+    "transaction": {
+      "message": {
+        "accountKeys": [
+          "3pkzZAk3axYon9wUg2BBg15txcKTqaKDsCHuhojQjAHi",
+          "7frbLvEcfQimbmR29fvUysatw8aLuqEVqThQcjsdTpKm",
+          "Fg6PaFpoGXkYsidMpWTK6W2BeZ7FEfcYkg476zPFsLnS"
+        ],
+        "header": {
+          "numReadonlySignedAccounts": 0,
+          "numReadonlyUnsignedAccounts": 1,
+          "numRequiredSignatures": 1
+        },
+        "instructions": [
+          {
+            "accounts": [
+              0,
+              1
+            ],
+            "data": "2NJHBZicVhJV8KA5pYxo1Z",
+            "programIdIndex": 2,
+            "stackHeight": 1
+          }
+        ],
+        "recentBlockhash": "2g2EXtyhdkH4tJNEUQccrAUnSXLBCD5xMrVFqBgH9593"
+      },
+      "signatures": [
+        "4QAAVCYvMvMYQg5mehCtb8vSmRhx3WL4yD5b93ps3axPsgyMPZgKTB8tAXsvFpgGpMJDCTy2SwZFZBfV4S9FZVGG"
+      ]
+    },
+    "transactionIndex": 0,
+    "version": "legacy"
+  }
+}
