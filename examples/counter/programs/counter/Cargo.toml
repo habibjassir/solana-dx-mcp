@@ -22,6 +22,18 @@ custom-panic = []
 
 [dependencies]
 anchor-lang = "=1.0.2"
+# anchor-lang 1.0.2 asks for ^1.0.2 of its macro crates; newer 1.x macros emit code that 1.0.2 lacks.
+# Pinning them keeps the whole framework on the version the CLI image ships.
+anchor-attribute-access-control = "=1.0.2"
+anchor-attribute-account = "=1.0.2"
+anchor-attribute-constant = "=1.0.2"
+anchor-attribute-error = "=1.0.2"
+anchor-attribute-event = "=1.0.2"
+anchor-attribute-program = "=1.0.2"
+anchor-derive-accounts = "=1.0.2"
+anchor-derive-serde = "=1.0.2"
+anchor-derive-space = "=1.0.2"
+anchor-syn = "=1.0.2"
 
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(target_os, values("solana"))'] }
