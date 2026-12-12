@@ -1,6 +1,6 @@
 # ADR-002: Minimal validator image published to GHCR
 
-Issue: [#16](https://github.com/habibjassir/solana-dx-mcp/issues/16) · PR: —
+Issue: [#16](https://github.com/habibjassir/solana-dx-mcp/issues/16) · PR: [#19](https://github.com/habibjassir/solana-dx-mcp/pull/19)
 
 ## Context
 `solana-test-validator` does not run natively on Windows. Developers need a local validator that is small, matches the official release and never sees their keypairs. Measured on Agave 4.5.0: the release is 233 MB unpacked, `solana-test-validator` alone is 75 MB and needs only glibc and libstdc++. Agave 4.5 requires `io_uring`, which Docker's default seccomp profile blocks, and refuses `0.0.0.0` as bind address.
