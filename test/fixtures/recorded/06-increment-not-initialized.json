@@ -1,0 +1,90 @@
+{
+  "_recorded": {
+    "agave": "4.5.0",
+    "anchor": "1.0.2",
+    "case": "increment-not-initialized"
+  },
+  "transaction": {
+    "blockTime": 1797041237,
+    "meta": {
+      "computeUnitsConsumed": 2542,
+      "costUnits": 3914,
+      "err": {
+        "InstructionError": [
+          0,
+          {
+            "Custom": 3012
+          }
+        ]
+      },
+      "fee": 5000,
+      "innerInstructions": [],
+      "loadedAddresses": {
+        "readonly": [],
+        "writable": []
+      },
+      "logMessages": [
+        "Program Fg6PaFpoGXkYsidMpWTK6W2BeZ7FEfcYkg476zPFsLnS invoke [1]",
+        "Program log: Instruction: Increment",
+        "Program log: AnchorError caused by account: counter. Error Code: AccountNotInitialized. Error Number: 3012. Error Message: The program expected this account to be already initialized.",
+        "Program Fg6PaFpoGXkYsidMpWTK6W2BeZ7FEfcYkg476zPFsLnS consumed 2542 of 200000 compute units",
+        "Program Fg6PaFpoGXkYsidMpWTK6W2BeZ7FEfcYkg476zPFsLnS failed: custom program error: 0xbc4"
+      ],
+      "postBalances": [
+        999995000,
+        0,
+        1141440
+      ],
+      "postTokenBalances": [],
+      "preBalances": [
+        1000000000,
+        0,
+        1141440
+      ],
+      "preTokenBalances": [],
+      "rewards": [],
+      "status": {
+        "Err": {
+          "InstructionError": [
+            0,
+            {
+              "Custom": 3012
+            }
+          ]
+        }
+      }
+    },
+    "slot": 561,
+    "transaction": {
+      "message": {
+        "accountKeys": [
+          "D5zeK3V46uN7NrqikqyxAAMJH1MMoP4Q2hW8mwQjEneW",
+          "8vPrwbKetrbFYms723btLrKHUuHPfyAThXggAXjXm8Td",
+          "Fg6PaFpoGXkYsidMpWTK6W2BeZ7FEfcYkg476zPFsLnS"
+        ],
+        "header": {
+          "numReadonlySignedAccounts": 0,
+          "numReadonlyUnsignedAccounts": 1,
+          "numRequiredSignatures": 1
+        },
+        "instructions": [
+          {
+            "accounts": [
+              0,
+              1
+            ],
+            "data": "2NJHBZicVhJUTWU2bGzMwV",
+            "programIdIndex": 2,
+            "stackHeight": 1
+          }
+        ],
+        "recentBlockhash": "AmPQF6zsXFQGwAbhfWWBWa3Y7rptPpSW9jY5XpQtfvTf"
+      },
+      "signatures": [
+        "5K1R25x8u11NeJTpk1a3wyw3r4uoDEhD3nigKqdXydQdvj5zWByjA9sqYN14XZjMHPWStqzff6ZQjt77RN8vMwwY"
+      ]
+    },
+    "transactionIndex": 0,
+    "version": "legacy"
+  }
+}
