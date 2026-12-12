@@ -1,8 +1,8 @@
 # solana-dx-mcp
 
-A lightweight, local-first MCP server and CLI for Solana/Anchor development. It reads the Anchor workspace you are in and answers the everyday questions: what does this IDL look like, what is this PDA, how much rent does this account need.
+A lightweight, local-first MCP server and CLI for Solana/Anchor development. It reads the Anchor workspace you are in and answers the everyday questions: what does this IDL look like, what is this PDA, how much rent does this account need, what is in this account, and why did this transaction fail.
 
-- **Offline:** everything in this version works without a network connection.
+- **Local first:** IDL, PDA and rent tools work offline; account and transaction tools read from your local validator (`http://127.0.0.1:8899` unless you set `SOLANA_DX_RPC_URL`).
 - **Read-only:** never signs, sends transactions or reads keypair files.
 - **Small:** two audited runtime dependencies (`@noble/curves`, `@noble/hashes`).
 - **Cross-platform:** Windows, macOS and Linux with Node.js 22.18 or newer.
@@ -15,7 +15,10 @@ A lightweight, local-first MCP server and CLI for Solana/Anchor development. It 
 | `anchor_get_idl` | `solana-dx idl <program>` | IDL summary or full normalized IDL; narrow with `section` and `name` |
 | `pda_derive` | `solana-dx pda derive <programId> --seeds type:value ...` | PDA and bump from typed seeds |
 | `pda_from_idl` | `solana-dx pda idl <program> <instruction> <account>` | PDA of an instruction account, using the seeds declared in the IDL |
-| `rent_calculate` | `solana-dx rent <bytes>` or `--program --account` | Rent-exempt minimum (estimated with default rent parameters) |
+| `rent_calculate` | `solana-dx rent <bytes>` or `--program --account` | Rent-exempt minimum: from the validator when one runs, otherwise estimated |
+| `account_decode` | `solana-dx account <address>` | Fetches an account and decodes it with the workspace IDL, or as an SPL Token mint or account |
+| `tx_explain` | `solana-dx tx <signature>` | Decoded instructions, the error explained (IDL, Anchor or native), Anchor error details, events and compute units per instruction |
+| `tx_failures` | `solana-dx failures <program>` | Recent failed transactions of a program, ready for `tx` |
 
 Legacy (pre-0.30) IDLs are normalized to the current format.
 
@@ -40,6 +43,22 @@ claude mcp add solana-dx -- node /path/to/solana-dx-mcp/dist/index.js
 
 Any MCP client that launches stdio servers works the same way: command `node`, argument `dist/index.js`. The server looks for `Anchor.toml` starting from its working directory; set `SOLANA_DX_WORKSPACE` to point it elsewhere.
 
+## Local validator
+
+`solana-test-validator` does not run natively on Windows, so the CLI starts it in Docker:
+
+```sh
+node dist/cli/main.js validator              # loads the programs in target/deploy, resets the ledger
+node dist/cli/main.js validator --detach     # run in the background
+```
+
+- Image `ghcr.io/habibjassir/solana-dx-validator` (about 144 MB): only the official `solana-test-validator`, checksum-verified, on a distroless base.
+- RPC `127.0.0.1:8899`, WebSocket `8900`, faucet `9900`, all bound to localhost.
+- Programs are mounted as individual read-only `.so` files; keypairs never enter the container.
+- The ledger lives in the container and is deleted when it stops. Uses about 500 MB of RAM.
+- Agave 4.5 needs `io_uring`, so the container runs with Docker's default seccomp profile plus those three syscalls ([details](docker/validator/README.md)).
+- Apple Silicon: there is no Linux ARM64 build of Agave; install Agave natively instead.
+
 ## CLI
 
 ```sh
@@ -48,6 +67,9 @@ node dist/cli/main.js programs
 node dist/cli/main.js pda derive counter --seeds str:counter --seeds pubkey:<authority>
 node dist/cli/main.js pda idl counter increment counter --accounts authority=<pubkey>
 node dist/cli/main.js rent 165 --json
+node dist/cli/main.js account <address>
+node dist/cli/main.js failures counter
+node dist/cli/main.js tx <signature>
 node dist/cli/main.js                   # guided mode in an interactive terminal
 ```
 

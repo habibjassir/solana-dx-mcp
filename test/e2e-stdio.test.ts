@@ -37,13 +37,13 @@ test(`MCP server (${label}) answers initialize, tools/list and tools/call over s
     { jsonrpc: "2.0", id: 1, method: "tools/list" },
     { jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "anchor_list_programs", arguments: {} } },
     { jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "pda_from_idl", arguments: { program: "counter", instruction: "initialize", account: "counter", accounts: { authority: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA" } } } },
-    { jsonrpc: "2.0", id: 4, method: "tools/call", params: { name: "rent_calculate", arguments: { bytes: 0 } } },
+    { jsonrpc: "2.0", id: 4, method: "tools/call", params: { name: "rent_calculate", arguments: { bytes: 0, source: "estimate" } } },
   ]);
   assert.equal(replies.length, 5, "notification must not get a reply");
   assert.equal(replies[0]?.result.protocolVersion, "2025-06-18");
   assert.deepEqual(
     replies[1]?.result.tools.map((t: { name: string }) => t.name),
-    ["anchor_list_programs", "anchor_get_idl", "pda_derive", "pda_from_idl", "rent_calculate"],
+    ["anchor_list_programs", "anchor_get_idl", "pda_derive", "pda_from_idl", "rent_calculate", "account_decode", "tx_explain", "tx_failures"],
   );
   assert.deepEqual(replies[2]?.result.structuredContent.programs.map((p: { name: string }) => p.name), ["counter", "legacy_vault"]);
   assert.equal(replies[3]?.result.isError, undefined);
