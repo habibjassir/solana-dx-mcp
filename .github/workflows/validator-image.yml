@@ -1,0 +1,93 @@
+name: validator-image
+
+# Builds and smoke-tests the solana-test-validator image (ADR-002).
+# Publishing to GHCR only happens on a manual run with push=true from develop or main.
+on:
+  workflow_dispatch:
+    inputs:
+      push:
+        description: Push the image to GHCR after the smoke test
+        type: boolean
+        default: false
+  push:
+    branches: [develop, main]
+    paths:
+      - "docker/validator/**"
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: validator-image-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  IMAGE: ghcr.io/habibjassir/solana-dx-validator
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Read Agave version
+        id: version
+        run: |
+          version="$(sed -n 's/^ARG AGAVE_VERSION=v\{0,1\}\([0-9][0-9.]*\)$/\1/p' docker/validator/Dockerfile | head -n 1)"
+          if [ -z "$version" ]; then echo "AGAVE_VERSION not found in the Dockerfile" >&2; exit 1; fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Build (linux/amd64)
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: docker/validator
+          platforms: linux/amd64
+          load: true
+          push: false
+          tags: solana-dx-validator:ci
+
+      - name: Smoke test (getHealth)
+        run: |
+          docker image ls solana-dx-validator:ci
+          docker run -d --rm --init --name validator-smoke \
+            --security-opt "seccomp=$GITHUB_WORKSPACE/docker/validator/seccomp.json" \
+            -p 127.0.0.1:8899:8899 -p 127.0.0.1:8900:8900 -p 127.0.0.1:9900:9900 \
+            solana-dx-validator:ci
+          healthy=false
+          for _ in $(seq 1 90); do
+            if curl -fsS -m 2 -H 'Content-Type: application/json' \
+                 -d '{"jsonrpc":"2.0","id":1,"method":"getHealth"}' http://127.0.0.1:8899 | grep -q '"result":"ok"'; then
+              healthy=true; break
+            fi
+            sleep 2
+          done
+          docker logs validator-smoke 2>&1 | tail -n 40 || true
+          docker rm -f validator-smoke >/dev/null 2>&1 || true
+          if [ "$healthy" != true ]; then echo "Validator did not report getHealth=ok" >&2; exit 1; fi
+          echo "getHealth=ok"
+
+      - name: Log in to GHCR
+        if: github.event_name == 'workflow_dispatch' && inputs.push && (github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main')
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Push
+        if: github.event_name == 'workflow_dispatch' && inputs.push && (github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main')
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: docker/validator
+          platforms: linux/amd64
+          push: true
+          provenance: false
+          tags: |
+            ${{ env.IMAGE }}:${{ steps.version.outputs.version }}
+            ${{ env.IMAGE }}:latest
