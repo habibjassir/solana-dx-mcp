@@ -1,10 +1,10 @@
 # Architecture
 
 ```
-          ┌──────────────┐   ┌──────────────┐
-          │ MCP (stdio)  │   │     CLI      │   adapters
-          └──────┬───────┘   └──────┬───────┘
-                 └────────┬─────────┘
+   ┌──────────────┐   ┌──────────────┐   ┌──────────────┐
+   │ MCP (stdio)  │   │     CLI      │   │    Web UI    │   adapters
+   └──────┬───────┘   └──────┬───────┘   └──────┬───────┘
+          └──────────────────┼──────────────────┘
                     ┌─────▼─────┐
                     │   tools   │   input validation, formatting
                     └─────┬─────┘
@@ -27,6 +27,8 @@
 | `src/solana/` | base58, public keys, PDA derivation, rent, program logs and compute units, transaction errors and explanation, SPL Token layouts, known program errors. |
 | `src/rpc/` | Read-only JSON-RPC client: timeouts, response size limit, `SOLANA_DX_RPC_URL` (default the local validator). |
 | `src/cli/validator.ts` | `solana-dx validator`: starts the Docker validator (CLI only; the MCP server never starts processes). |
+| `src/ui/` | Local HTTP server for the web UI: one-time token, Host and Origin checks, CSP, fixed static file map. Started only by `solana-dx ui` ([design](design.md)). |
+| `ui/` | Static front end: plain ES modules, no build step, bundled fonts. |
 | `docker/validator/` | Validator image and seccomp profile ([ADR-002](decisions/002-validator-image.md)). |
 | `examples/counter/` | Anchor program built only in CI, used to record real fixtures. |
 
