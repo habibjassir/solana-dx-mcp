@@ -8,7 +8,6 @@ import {
   decodeEventData,
   decodeInstructionData,
   decodeType,
-  ZERO_COPY_WARNING,
 } from "../src/anchor/borsh.ts";
 import { base58Encode } from "../src/solana/base58.ts";
 import type { Idl, IdlType } from "../src/anchor/idl-types.ts";
@@ -289,15 +288,23 @@ test("counter.json: Registry with Vec<Item>; error paths name the element", asyn
   throwsDecode(() => decodeAccountData(idl, bad), /Invalid UTF-8/, "Registry.items[1].label");
 });
 
-test("counter.json: zero-copy Oracle is identified but not decoded", async () => {
+test("counter.json: zero-copy Oracle is decoded with its C layout", async () => {
   const idl = await loadIdl(path.join(idlDir, "counter.json"));
-  const data = enc().raw([139, 194, 131, 179, 140, 179, 229, 244]).u64(1).u32(2).u32(0).done();
+  const data = enc().raw([139, 194, 131, 179, 140, 179, 229, 244]).u64(1).u32(-2 >>> 0).raw([1, 2, 3, 4]).done();
   assert.deepEqual(decodeAccountData(idl, data), {
     account: "Oracle",
-    value: null,
+    value: { price: "1", expo: -2, padding: "01020304" },
     extraBytes: 0,
-    warnings: [ZERO_COPY_WARNING],
+    warnings: [],
   });
+  // Allocated space beyond the struct is reported as extra bytes.
+  const padded = enc().raw(data).raw([0, 0, 0]).done();
+  assert.equal(decodeAccountData(idl, padded)?.extraBytes, 3);
+  // Short data: unread fields are null and a warning names them.
+  const short = decodeAccountData(idl, data.subarray(0, 8 + 10));
+  assert.deepEqual(short?.value, { price: "1", expo: null, padding: null });
+  assert.equal(short?.extraBytes, 0);
+  assert.match(short?.warnings[0] ?? "", /data is 10 byte\(s\) but Oracle needs 16; 2 value\(s\) not read/);
 });
 
 test("counter.json: unknown or short discriminators return null", async () => {

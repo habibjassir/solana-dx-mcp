@@ -1,5 +1,6 @@
-// Account space estimation from an IDL using Borsh sizes.
+// Account space estimation from an IDL using Borsh sizes (C layout for zero-copy accounts).
 import { formatIdlType } from "./idl.ts";
+import { zeroCopyLayout } from "./zero-copy.ts";
 import type { Idl, IdlDefinedFields, IdlType, IdlTypeDef } from "./idl-types.ts";
 
 export interface SpaceReport {
@@ -175,11 +176,14 @@ export function accountSpace(idl: Idl, accountName: string): SpaceReport {
   const def = sizer.typeDef(account.name, "");
   const warnings: string[] = [];
   const ser = def.serialization;
-  let unsupportedLayout = false;
   if (ser === "bytemuck" || ser === "bytemuckunsafe") {
-    unsupportedLayout = true;
-    warnings.push("zero-copy layout not supported yet; fixed is a Borsh-style sum without alignment padding");
-  } else if (typeof ser === "object") {
+    const layout = zeroCopyLayout(idl, account.name);
+    const discriminator = account.discriminator.length;
+    const fixed = discriminator + layout.size;
+    return { account: account.name, discriminator, fixed, total: fixed, dynamicFields: [], warnings: layout.warnings };
+  }
+  let unsupportedLayout = false;
+  if (typeof ser === "object") {
     unsupportedLayout = true;
     warnings.push(`custom serialization "${ser.custom}" not supported; fixed is a Borsh estimate`);
   }

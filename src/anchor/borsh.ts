@@ -4,6 +4,7 @@ import { formatIdlType } from "./idl.ts";
 import type { DecodedAccount, DecodedEvent, DecodedInstruction, DecodedValue } from "./decoded-types.ts";
 import type { Idl, IdlDefinedFields, IdlGenericArg, IdlType, IdlTypeDef } from "./idl-types.ts";
 import { base58Encode } from "../solana/base58.ts";
+import { decodeZeroCopy, zeroCopyLayout } from "./zero-copy.ts";
 
 /** Maximum nesting of compound values (and of type resolution) before decoding is refused. */
 export const MAX_DECODE_DEPTH = 64;
@@ -30,7 +31,6 @@ export function setOwn(target: Record<string, DecodedValue>, key: string, value:
 }
 
 export const TRUNCATED_WARNING = "some values were cut to keep the output small (see the \u2026 markers)";
-export const ZERO_COPY_WARNING = "zero-copy account layout is not decoded yet";
 
 /** Raised when bytes do not match the IDL layout. The message names the field path and byte offset. */
 export class BorshDecodeError extends Error {
@@ -442,7 +442,9 @@ export function decodeAccountData(idl: Idl, data: Uint8Array): DecodedAccount | 
   }
   const ser = def.serialization;
   if (ser === "bytemuck" || ser === "bytemuckunsafe") {
-    return { account: account.name, value: null, extraBytes: 0, warnings: [ZERO_COPY_WARNING] };
+    const size = zeroCopyLayout(idl, account.name).size;
+    const { value, warnings } = decodeZeroCopy(idl, account.name, data.subarray(start));
+    return { account: account.name, value, extraBytes: Math.max(0, data.length - start - size), warnings };
   }
   if (typeof ser === "object") {
     return { account: account.name, value: null, extraBytes: 0, warnings: [`custom serialization "${ser.custom}" is not decoded`] };
