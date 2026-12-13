@@ -157,13 +157,22 @@ export function buildDockerArgs(opts: ValidatorOptions, seccompPath: string, pro
     "-p", `127.0.0.1:${opts.port}:${CONTAINER_RPC_PORT}`,
     "-p", `127.0.0.1:${opts.port + 1}:${CONTAINER_WS_PORT}`,
     "-p", `127.0.0.1:${FAUCET_PORT}:${FAUCET_PORT}`,
+    "--cap-drop", "ALL",
+    "--security-opt", "no-new-privileges",
     "--security-opt", `seccomp=${seccompPath}`,
   );
-  for (const p of programs) args.push("-v", `${p.soPath}:/programs/${p.name}.so:ro`);
+  for (const p of programs) args.push("--mount", `type=bind,source=${p.soPath},target=/programs/${p.name}.so,readonly`);
   args.push(opts.image);
   for (const p of programs) args.push("--bpf-program", p.address, `/programs/${p.name}.so`);
   args.push(...opts.extraArgs);
   return args;
+}
+
+/** True when `p` can be used as a `--mount source=` value: no "," or "=", and ":" only as a Windows drive-letter prefix. */
+export function isMountSafePath(p: string): boolean {
+  if (p.includes(",") || p.includes("=")) return false;
+  const rest = /^[A-Za-z]:[\\/]/.test(p) ? p.slice(2) : p;
+  return !rest.includes(":");
 }
 
 interface CollectedPrograms {
@@ -213,6 +222,10 @@ async function collectWorkspacePrograms(ctx: ToolContext, workspace?: string): P
     const soPath = await safeProgramFile(deployDir, realDeployDir, path.join(deployDir, `${program.name}.so`));
     if (soPath === null) {
       skipped.push(`${program.name}: target/deploy/${program.name}.so not found (run "anchor build").`);
+      continue;
+    }
+    if (!isMountSafePath(soPath)) {
+      skipped.push(`${program.name}: the path of ${program.name}.so contains "," "=" or ":", which Docker mounts cannot express; move the workspace.`);
       continue;
     }
     programs.push({ name: program.name, address, soPath });

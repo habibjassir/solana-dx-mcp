@@ -36,8 +36,22 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Cache cargo registry and target
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      # Pull requests only restore the cache, so they cannot poison it.
+      - name: Restore cargo registry and target (pull request)
+        if: github.event_name == 'pull_request'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ${{ runner.temp }}/cargo-registry
+            examples/counter/target
+          key: counter-${{ runner.os }}-anchor-1.0.2-${{ hashFiles('examples/counter/Cargo.lock', 'examples/counter/**/Cargo.toml') }}
+          restore-keys: |
+            counter-${{ runner.os }}-anchor-1.0.2-
+
+      - name: Restore cargo registry and target
+        id: cache
+        if: github.event_name != 'pull_request'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ${{ runner.temp }}/cargo-registry
@@ -98,3 +112,13 @@ jobs:
             !examples/counter/**/*-keypair.json
           if-no-files-found: error
           retention-days: 30
+
+      # Saved only outside pull requests, after keypairs are deleted and only on a cache miss.
+      - name: Save cargo registry and target
+        if: github.event_name != 'pull_request' && steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ${{ runner.temp }}/cargo-registry
+            examples/counter/target
+          key: counter-${{ runner.os }}-anchor-1.0.2-${{ hashFiles('examples/counter/Cargo.lock', 'examples/counter/**/Cargo.toml') }}

@@ -10,6 +10,10 @@ Minimal image that runs `solana-test-validator` from the official Agave release,
 
 Base images are pinned by digest. The ledger lives in `/ledger` and is reset on every start; the blockstore is capped with `BLOCKSTORE_SHREDS` (default 50000). Ports: 8899 (RPC), 8900 (WebSocket), 9900 (faucet). Linux amd64 only: there is no official Agave build for Linux ARM64.
 
+## Container hardening
+
+`solana-dx validator` runs the container with `--cap-drop ALL`, `--security-opt no-new-privileges` and the seccomp profile below. Workspace programs are bind-mounted one `.so` file at a time with `--mount type=bind,source=<file>,target=/programs/<name>.so,readonly`; paths containing `,`, `=` or a `:` (other than a Windows drive letter) are skipped with a message.
+
 ## seccomp profile
 
 Agave 4.5 needs `io_uring`, which Docker's default seccomp profile blocks. `seccomp.json` is Docker's default profile with only `io_uring_setup`, `io_uring_enter` and `io_uring_register` added to the allowed syscalls. Source (Docker Engine 29.10.1, `github.com/moby/profiles/seccomp` v0.3.0):

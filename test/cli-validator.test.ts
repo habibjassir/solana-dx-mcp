@@ -6,6 +6,7 @@ import path from "node:path";
 import {
   DEFAULT_VALIDATOR_IMAGE,
   buildDockerArgs,
+  isMountSafePath,
   findWorkspacePrograms,
   parseValidatorArgs,
   runValidator,
@@ -135,9 +136,11 @@ test("buildDockerArgs binds ports to 127.0.0.1 and mounts each .so read-only", (
     "-p", "127.0.0.1:8899:8899",
     "-p", "127.0.0.1:8900:8900",
     "-p", "127.0.0.1:9900:9900",
+    "--cap-drop", "ALL",
+    "--security-opt", "no-new-privileges",
     "--security-opt", "seccomp=/pkg/docker/validator/seccomp.json",
-    "-v", "/ws/target/deploy/counter.so:/programs/counter.so:ro",
-    "-v", "/ws/target/deploy/vault.so:/programs/vault.so:ro",
+    "--mount", "type=bind,source=/ws/target/deploy/counter.so,target=/programs/counter.so,readonly",
+    "--mount", "type=bind,source=/ws/target/deploy/vault.so,target=/programs/vault.so,readonly",
     DEFAULT_VALIDATOR_IMAGE,
     "--bpf-program", COUNTER, "/programs/counter.so",
     "--bpf-program", VAULT, "/programs/vault.so",
@@ -145,7 +148,7 @@ test("buildDockerArgs binds ports to 127.0.0.1 and mounts each .so read-only", (
   ]);
   // Every mount is a single read-only .so file.
   args.forEach((a, i) => {
-    if (a === "-v") assert.match(args[i + 1] ?? "", /\.so:\/programs\/[A-Za-z0-9_-]+\.so:ro$/);
+    if (a === "--mount") assert.match(args[i + 1] ?? "", /^type=bind,source=[^,=]+\.so,target=\/programs\/[A-Za-z0-9_-]+\.so,readonly$/);
   });
   assert.ok(!args.some((a) => a.includes("keypair")));
 });
@@ -157,9 +160,21 @@ test("buildDockerArgs with a custom port, detach and no programs", () => {
     "-p", "127.0.0.1:18899:8899",
     "-p", "127.0.0.1:18900:8900",
     "-p", "127.0.0.1:9900:9900",
+    "--cap-drop", "ALL",
+    "--security-opt", "no-new-privileges",
     "--security-opt", "seccomp=C:\\pkg\\seccomp.json",
     "img:1",
   ]);
+});
+
+test("isMountSafePath rejects comma, equals and extra colons but accepts Windows drive letters", () => {
+  assert.equal(isMountSafePath("/ws/a,b/x.so"), false);
+  assert.equal(isMountSafePath("/ws/a=b/x.so"), false);
+  assert.equal(isMountSafePath("/ws/a:b/x.so"), false);
+  assert.equal(isMountSafePath("C:\\ws\\a:b\\x.so"), false);
+  assert.equal(isMountSafePath("C:\\ws\\target\\deploy\\x.so"), true);
+  assert.equal(isMountSafePath("c:/ws/x.so"), true);
+  assert.equal(isMountSafePath("/ws/target/deploy/x.so"), true);
 });
 
 test("findWorkspacePrograms picks localnet (else the only) address and existing .so files only", async () => {
