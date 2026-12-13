@@ -1,0 +1,22 @@
+{
+  "app.title": "Solana DX",
+  "app.skip": "Skip to content",
+  "app.nav": "Workspace",
+  "app.home": "Go to home",
+  "app.search.label": "Search",
+  "app.search.placeholder": "Program, address or signature",
+  "app.search.submit": "Search",
+  "app.locale.toggle": "Switch language to {language}",
+  "app.locale.next": "Español",
+  "app.theme.toggle": "Switch to {theme} theme",
+  "app.theme.dark": "dark",
+  "app.theme.light": "light",
+  "app.loading": "Loading",
+  "app.error.title": "Could not load this view",
+  "app.noToken.title": "Session token missing",
+  "app.noToken.body": "Open the URL printed by the solana-dx ui command. It includes the token this page needs to talk to the local server.",
+  "status.ok": "Validator running {version}",
+  "status.okNoVersion": "Validator running",
+  "status.down": "Validator not reachable",
+  "status.checking": "Checking validator"
+}
