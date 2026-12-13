@@ -7,6 +7,7 @@
 | 002 RPC decoding | Borsh decoder, accounts, failed transactions, compute units, Docker validator | [002](https://github.com/habibjassir/solana-dx-mcp/issues?q=milestone%3A%22002+RPC+decoding%22) |
 | 003 Local web UI | Delivered: browser UI on 127.0.0.1 (explorer, transaction debugger, account lookup) | [003](https://github.com/habibjassir/solana-dx-mcp/issues?q=milestone%3A%22003+Local+web+UI%22) |
 | 004 Complete decoding | Delivered: `emit_cpi!` events, PDA seeds from on-chain data, zero-copy accounts | [004](https://github.com/habibjassir/solana-dx-mcp/issues?q=milestone%3A%22004+Complete+decoding%22) |
+| 005 User guide | User guide: getting started, use cases with real outputs, tool reference, web UI tour, troubleshooting | [005](https://github.com/habibjassir/solana-dx-mcp/issues?q=milestone%3A%22005+User+guide%22) |
 
 ## Deferred
 
