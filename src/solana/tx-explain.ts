@@ -4,8 +4,8 @@
 // Limits and caveats:
 // - Writable/signer flags are derived from the message header as declared; the runtime may demote some
 //   accounts (for example reserved keys or the loader), so they can differ from what was enforced.
-// - Events emitted through emit_cpi! travel in inner instruction data, not in "Program data:" logs;
-//   they are not decoded yet. Only log-based events (emit!) are.
+// - Events come from "Program data:" logs (emit!, source "log") and from self-invoked inner instructions
+//   (emit_cpi!, source "cpi"). A CPI event is only found when the validator recorded inner instructions.
 // - Output is capped: events (MAX_EVENTS), warnings (MAX_WARNINGS) and log lines (MAX_LOG_LINES).
 
 import { decodeEventData, decodeInstructionData } from "../anchor/borsh.ts";
@@ -85,6 +85,8 @@ export interface TxEvent {
   program: string;
   event: string;
   value: DecodedValue;
+  /** "cpi" for events from a self-CPI instruction (emit_cpi!); absent for "Program data:" log events (emit!). */
+  source?: "log" | "cpi";
 }
 
 export interface TxExplanation {
@@ -103,6 +105,13 @@ export interface TxExplanation {
   warnings: string[];
 }
 
+/**
+ * Tag that starts the data of an emit_cpi! self-invocation: EVENT_IX_TAG_LE = 0x1d9acb512ea545e4.to_le_bytes(),
+ * where 0x1d9acb512ea545e4 is sha256("anchor:event")[..8] read big-endian.
+ * Source: anchor-lang v1.0.2, lang/src/event.rs (https://github.com/solana-foundation/anchor/blob/v1.0.2/lang/src/event.rs).
+ * The instruction data is this tag, then the 8-byte event discriminator, then the Borsh event fields.
+ */
+export const EVENT_IX_TAG_LE: Uint8Array = Uint8Array.of(0xe4, 0x45, 0xa5, 0x2e, 0x51, 0xcb, 0x9a, 0x1d);
 export const MAX_LOG_LINES = 400;
 export const MAX_EVENTS = 100;
 export const MAX_WARNINGS = 50;
@@ -313,6 +322,41 @@ function decodeIx(
   }
 }
 
+function hasEventTag(bytes: Uint8Array): boolean {
+  return bytes.length >= EVENT_IX_TAG_LE.length && EVENT_IX_TAG_LE.every((b, i) => bytes[i] === b);
+}
+
+/**
+ * Recognizes an emit_cpi! inner instruction: the program has an IDL and the data starts with EVENT_IX_TAG_LE.
+ * Returns undefined when it is not one. Otherwise returns { event } when the payload decodes, or {} after adding a
+ * warning when it is malformed (the instruction is still an event instruction, never decoded as a normal one).
+ */
+function decodeCpiEvent(
+  programs: ReadonlyMap<string, TxProgramInfo>,
+  program: string,
+  data: unknown,
+  label: string,
+  warnings: string[],
+): { event?: TxEvent } | undefined {
+  const info = programs.get(program);
+  if (!info || typeof data !== "string" || data === "") return undefined;
+  let bytes: Uint8Array;
+  try {
+    bytes = base58Decode(data);
+  } catch {
+    return undefined;
+  }
+  if (!hasEventTag(bytes)) return undefined;
+  try {
+    const decoded = decodeEventData(info.idl, bytes.slice(EVENT_IX_TAG_LE.length));
+    if (decoded) return { event: { program, event: decoded.event, value: decoded.value, source: "cpi" } };
+    warnings.push(`${label}: emit_cpi data from ${info.name} does not match any event in its IDL`);
+  } catch (err) {
+    warnings.push(`${label}: cannot decode emit_cpi event from ${info.name} (${err instanceof Error ? err.message : String(err)})`);
+  }
+  return {};
+}
+
 /** Never throws: an unexpected failure becomes a minimal explanation with a warning. */
 export function explainTransaction(tx: RpcTransaction, programs: ReadonlyMap<string, TxProgramInfo>): TxExplanation {
   let out: TxExplanation;
@@ -405,6 +449,7 @@ function explainUnchecked(tx: RpcTransaction, programs: ReadonlyMap<string, TxPr
     innerByIndex.set(idx, [...(innerByIndex.get(idx) ?? []), ...asArray<RpcCompiledInstruction>(entry["instructions"])]);
   }
 
+  const cpiEvents: TxEvent[] = [];
   const instructions: TxInstruction[] = rawIxs.map((raw, index) => {
     const ix = isRecord(raw) ? raw : {};
     const label = `Instruction #${index}`;
@@ -426,8 +471,16 @@ function explainUnchecked(tx: RpcTransaction, programs: ReadonlyMap<string, TxPr
 
     const inner: TxInnerInstruction[] = (innerByIndex.get(index) ?? []).map((rawInner, j) => {
       const ii: Record<string, unknown> = isRecord(rawInner) ? (rawInner as unknown as Record<string, unknown>) : {};
-      const innerLabel = `${label} inner #${j}`;
+        const innerLabel = `${label} inner #${j}`;
       const innerProgram = keyAt(ii["programIdIndex"], innerLabel);
+      const cpiEvent = decodeCpiEvent(programs, innerProgram, ii["data"], innerLabel, warnings);
+      if (cpiEvent) {
+        if (cpiEvent.event) cpiEvents.push(cpiEvent.event);
+        const evOut: TxInnerInstruction = { depth: nonNegInt(ii["stackHeight"]) ?? 2, program: innerProgram, instruction: "emit_cpi event" };
+        const evName = programNameOf(programs, innerProgram);
+        if (evName !== undefined) evOut.programName = evName;
+        return evOut;
+      }
       const innerDecoded = decodeIx(programs, innerProgram, ii["data"], innerLabel, warnings);
       const out: TxInnerInstruction = { depth: nonNegInt(ii["stackHeight"]) ?? 2, program: innerProgram };
       const name = programNameOf(programs, innerProgram);
@@ -536,6 +589,11 @@ function explainUnchecked(tx: RpcTransaction, programs: ReadonlyMap<string, TxPr
       }
     }
   });
+
+  for (const ev of cpiEvents) {
+    if (events.length >= MAX_EVENTS) omittedEvents++;
+    else events.push(ev);
+  }
 
   if (omittedEvents > 0) warnings.push(`${omittedEvents} more event payload(s) not decoded (limit ${MAX_EVENTS})`);
 

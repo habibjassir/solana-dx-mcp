@@ -4,8 +4,9 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { normalizeIdl } from "../src/anchor/idl.ts";
 import type { RpcTransaction } from "../src/rpc/types.ts";
-import { base58Encode } from "../src/solana/base58.ts";
-import { explainTransaction, MAX_LOG_LINES } from "../src/solana/tx-explain.ts";
+import { base58Decode, base58Encode } from "../src/solana/base58.ts";
+import { createHash } from "node:crypto";
+import { EVENT_IX_TAG_LE, explainTransaction, MAX_LOG_LINES } from "../src/solana/tx-explain.ts";
 import type { TxProgramInfo } from "../src/solana/tx-explain.ts";
 
 const fixtures = path.join(import.meta.dirname, "fixtures");
@@ -252,4 +253,72 @@ test("garbage input yields an explanation with warnings instead of throwing", ()
   const x = explainTransaction(null as unknown as RpcTransaction, programs);
   jsonSafe(x);
   assert.ok(x.warnings.length > 0);
+});
+
+// emit_cpi! events: the program invokes itself with EVENT_IX_TAG_LE + event discriminator + Borsh fields.
+
+const EVENT_DISC = [219, 181, 183, 220, 88, 58, 114, 198];
+
+test("EVENT_IX_TAG_LE is sha256(\"anchor:event\")[..8] read as a big-endian u64 and written little-endian", () => {
+  const hash = createHash("sha256").update("anchor:event").digest().subarray(0, 8);
+  assert.deepEqual([...EVENT_IX_TAG_LE], [...hash].reverse());
+  assert.equal(Buffer.from(EVENT_IX_TAG_LE).readBigUInt64LE(0), 0x1d9acb512ea545e4n);
+});
+
+function cpiTx(innerData: Uint8Array | string, innerProgram: string = COUNTER): RpcTransaction {
+  const tx = load("anchor-has-one-failed") as unknown as {
+    transaction: { message: { accountKeys: string[] } };
+    meta: Record<string, unknown>;
+  };
+  const keys = tx.transaction.message.accountKeys;
+  const idx = keys.includes(innerProgram) ? keys.indexOf(innerProgram) : keys.push(innerProgram) - 1;
+  tx.meta["err"] = null;
+  tx.meta["innerInstructions"] = [
+    { index: 0, instructions: [{ programIdIndex: idx, accounts: [], data: typeof innerData === "string" ? innerData : base58Encode(innerData), stackHeight: 2 }] },
+  ];
+  return tx as unknown as RpcTransaction;
+}
+
+function eventBytes(): Uint8Array {
+  const body = new Uint8Array(32 + 16);
+  body.set(Buffer.from(base58Decode(COUNTER_PDA)), 0);
+  body[32] = 5; // amount = 5
+  body[40] = 7; // new_count = 7
+  return Uint8Array.from([...EVENT_IX_TAG_LE, ...EVENT_DISC, ...body]);
+}
+
+test("emit_cpi! inner instruction is decoded as an event with source cpi", () => {
+  const x = explainTransaction(cpiTx(eventBytes()), programs);
+  jsonSafe(x);
+  assert.equal(x.events.length, 1);
+  assert.equal(x.events[0]?.event, "CounterIncremented");
+  assert.equal(x.events[0]?.source, "cpi");
+  assert.equal(x.events[0]?.program, COUNTER);
+  assert.deepEqual(x.events[0]?.value, { counter: COUNTER_PDA, amount: "5", new_count: "7" });
+  assert.deepEqual(x.instructions[0]?.inner, [{ depth: 2, program: COUNTER, programName: "counter", instruction: "emit_cpi event" }]);
+  assert.ok(!x.warnings.some((w) => /does not match any instruction/.test(w)));
+});
+
+test("emit_cpi! with malformed or unknown event data warns and adds no event", () => {
+  const truncated = eventBytes().slice(0, 30);
+  const a = explainTransaction(cpiTx(truncated), programs);
+  assert.deepEqual(a.events, []);
+  assert.ok(a.warnings.some((w) => /emit_cpi event from counter/.test(w)));
+  assert.equal(a.instructions[0]?.inner[0]?.instruction, "emit_cpi event");
+
+  const unknown = Uint8Array.from([...EVENT_IX_TAG_LE, 1, 2, 3, 4, 5, 6, 7, 8, 0]);
+  const b = explainTransaction(cpiTx(unknown), programs);
+  assert.deepEqual(b.events, []);
+  assert.ok(b.warnings.some((w) => /does not match any event/.test(w)));
+});
+
+test("the event tag on a program without an IDL is ignored", () => {
+  const x = explainTransaction(cpiTx(eventBytes(), OTHER), programs);
+  assert.deepEqual(x.events, []);
+  assert.equal(x.instructions[0]?.inner[0]?.instruction, undefined);
+});
+
+test("log events carry no source (only cpi events are marked)", () => {
+  const x = explainTransaction(load("anchor-success-cpi-event"), programs);
+  assert.equal(x.events[0]?.source, undefined);
 });

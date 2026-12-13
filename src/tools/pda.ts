@@ -1,7 +1,11 @@
 // PDA tools: derive from typed seeds, or from the seeds an Anchor IDL declares for an instruction account.
+import { decodeAccountData } from "../anchor/borsh.ts";
+import type { DecodedValue } from "../anchor/decoded-types.ts";
 import { toSnakeCase } from "../anchor/discriminator.ts";
 import { flattenAccounts, formatIdlType } from "../anchor/idl.ts";
 import type { Idl, IdlField, IdlInstruction, IdlInstructionAccount, IdlSeed, IdlType } from "../anchor/idl-types.ts";
+import { getAccountInfo } from "../rpc/client.ts";
+import type { RpcClient } from "../rpc/types.ts";
 import { base58Encode } from "../solana/base58.ts";
 import { findProgramAddress, MAX_SEEDS } from "../solana/pda.ts";
 import { parsePubkey } from "../solana/pubkey.ts";
@@ -9,10 +13,12 @@ import { encodeSeed, SEED_TYPES } from "../solana/seeds.ts";
 import type { SeedType } from "../solana/seeds.ts";
 import { ok, ToolInputError } from "../mcp/types.ts";
 import type { ToolContext, ToolDefinition } from "../mcp/types.ts";
-import { asInputErrors, loadProgram, suggestPrograms, workspaceProperty } from "./common.ts";
+import { asInputErrors, loadProgram, rpcCall, rpcFromContext, suggestPrograms, workspaceProperty } from "./common.ts";
 
 const MAX_USER_SEEDS = MAX_SEEDS - 1;
-const PLANNED_ONCHAIN = "needs on-chain account data (planned for increment 002)";
+/** Short timeout for reading a seed account: a validator that is not running should fail fast. */
+const ONCHAIN_TIMEOUT_MS = 1500;
+const MAX_REASON_LENGTH = 200;
 /** Input length caps: generous for real names and values, small enough to keep parsing cheap. */
 const MAX_PROGRAM_ID_LENGTH = 64;
 const MAX_VALUE_LENGTH = 128;
@@ -202,6 +208,14 @@ interface SeedOut {
   kind: "const" | "arg" | "account";
   description: string;
   hex: string;
+  /** "onchain" when the value was read from the validator. */
+  source?: "onchain";
+}
+
+interface ResolvedSeed {
+  bytes: Uint8Array;
+  description: string;
+  source?: "onchain";
 }
 
 interface Derived {
@@ -244,6 +258,13 @@ function seedTypeFor(type: IdlType): SeedType | undefined {
   return undefined;
 }
 
+type DecodedAccountRead = { ok: true; account: string; value: DecodedValue } | { ok: false; reason: string };
+
+function shortMessage(err: unknown): string {
+  const text = (err instanceof Error ? err.message : String(err)).replace(/\s+/g, " ").trim();
+  return text.length > MAX_REASON_LENGTH ? `${text.slice(0, MAX_REASON_LENGTH)}...` : text;
+}
+
 class IdlPdaResolver {
   readonly missing = new Map<string, string>();
   private readonly flat: FlatAccount[];
@@ -255,6 +276,10 @@ class IdlPdaResolver {
   private readonly idl: Idl;
   private readonly ix: IdlInstruction;
   private readonly defaultProgram: string | undefined;
+  private readonly ctx: ToolContext;
+  private rpc: Promise<RpcClient> | undefined;
+  /** Accounts read from the validator, by address (a failed read is cached too). */
+  private readonly onchain = new Map<string, Promise<DecodedAccountRead>>();
 
   constructor(
     idl: Idl,
@@ -262,7 +287,9 @@ class IdlPdaResolver {
     args: Record<string, string>,
     accounts: Record<string, string>,
     defaultProgram: string | undefined,
+    ctx: ToolContext,
   ) {
+    this.ctx = ctx;
     this.idl = idl;
     this.ix = ix;
     this.defaultProgram = defaultProgram;
@@ -370,18 +397,94 @@ class IdlPdaResolver {
     }
   }
 
-  private resolveAccount(seed: { path: string; account?: string }): { bytes: Uint8Array; description: string } | null {
+  private async resolveAccount(seed: { path: string; account?: string }): Promise<ResolvedSeed | null> {
     const path = seed.path;
     const direct = this.accounts.get(normKey(path));
     if (direct !== undefined) return { bytes: this.userPubkey(path, direct), description: `account ${path} = ${direct.trim()}` };
+    if (seed.account !== undefined && path.includes(".")) return this.resolveOnchain(path, seed.account);
+    return this.resolveAccountAddress(path);
+  }
 
-    if (seed.account !== undefined) {
+  private readAccount(address: string): Promise<DecodedAccountRead> {
+    let pending = this.onchain.get(address);
+    if (!pending) {
+      pending = this.readAccountUncached(address);
+      this.onchain.set(address, pending);
+    }
+    return pending;
+  }
+
+  private async readAccountUncached(address: string): Promise<DecodedAccountRead> {
+    try {
+      this.rpc ??= rpcFromContext(this.ctx, undefined, { timeoutMs: ONCHAIN_TIMEOUT_MS });
+      const client = await this.rpc;
+      const { value } = await rpcCall(() => getAccountInfo(client, address));
+      if (value === null) return { ok: false, reason: `account ${address} does not exist on the validator` };
+      const data = Uint8Array.from(Buffer.from(value.data[0], "base64"));
+      const decoded = decodeAccountData(this.idl, data);
+      if (!decoded) return { ok: false, reason: `account ${address} does not match any account type in the IDL` };
+      if (decoded.value === null) {
+        return { ok: false, reason: `account ${address} (${decoded.account}) could not be decoded: ${decoded.warnings.join("; ") || "no value"}` };
+      }
+      return { ok: true, account: decoded.account, value: decoded.value };
+    } catch (err) {
+      return { ok: false, reason: shortMessage(err) };
+    }
+  }
+
+  /** Resolves a seed that reads a field (path "base.field") of another account, reading that account from the validator. */
+  private async resolveOnchain(path: string, accountType: string): Promise<ResolvedSeed | null> {
+    const dot = path.indexOf(".");
+    const base = path.slice(0, dot);
+    const field = path.slice(dot + 1);
+    const baseAddress = await this.resolveAccountAddress(base);
+    if (!baseAddress) return null;
+    const address = base58Encode(baseAddress.bytes);
+    const fail = (reason: string): null => {
       this.addMissing(
         `account:${normKey(path)}`,
-        `account field "${path}" (${seed.account}): ${PLANNED_ONCHAIN}; or pass its value: accounts: { "${path}": "<pubkey>" } (MCP) or --accounts ${path}=<pubkey> (CLI)`,
+        `account field "${path}" (${accountType}): ${reason}; or pass its value: accounts: { "${path}": "<pubkey>" } (MCP) or --accounts ${path}=<pubkey> (CLI)`,
       );
       return null;
+    };
+    const read = await this.readAccount(address);
+    if (!read.ok) return fail(`could not read "${base}" from the validator: ${read.reason}`);
+    if (!sameName(read.account, accountType)) {
+      return fail(`"${base}" (${address}) is a ${read.account} account, but the seed expects ${accountType}`);
     }
+    try {
+      let type: IdlType = { defined: { name: read.account } };
+      let value: DecodedValue = read.value;
+      let at = read.account;
+      for (const segment of field.split(".")) {
+        type = this.fieldType(type, segment, at);
+        at = `${at}.${segment}`;
+        if (typeof value !== "object" || value === null || Array.isArray(value)) {
+          return fail(`could not read "${base}" from the validator: field "${segment}" is missing in the decoded ${read.account}`);
+        }
+        const key: string | undefined = Object.keys(value).find((k) => sameName(k, segment));
+        const next: DecodedValue | undefined = key === undefined ? undefined : value[key];
+        if (next === undefined) return fail(`could not read "${base}" from the validator: field "${segment}" is missing in the decoded ${read.account}`);
+        value = next;
+      }
+      const typeName = formatIdlType(type);
+      const seedType = seedTypeFor(type);
+      if (seedType === undefined) return fail(`field ${field} has type ${typeName}, which this tool cannot encode as a seed yet`);
+      if (value === null || typeof value === "object" || (typeof value === "string" && value.includes("\u2026"))) {
+        return fail(`field ${field} (${typeName}) has a value that cannot be used as a seed`);
+      }
+      const text = String(value);
+      const bytes = encodeSeed(seedType, text);
+      return { bytes, description: `account ${path} (${accountType}) = ${text} (read from ${address})`, source: "onchain" };
+    } catch (err) {
+      return fail(`field ${field} cannot be used as a seed: ${shortMessage(err)}`);
+    }
+  }
+
+  /** Address of an account named by a seed path: user input, fixed address or a (recursive) PDA. */
+  private async resolveAccountAddress(path: string): Promise<ResolvedSeed | null> {
+    const direct = this.accounts.get(normKey(path));
+    if (direct !== undefined) return { bytes: this.userPubkey(path, direct), description: `account ${path} = ${direct.trim()}` };
 
     const matches = this.findAccounts(path);
     if (matches.length > 1) {
@@ -406,7 +509,7 @@ class IdlPdaResolver {
           );
           return null;
         }
-        const inner = this.derive(acc);
+        const inner = await this.derive(acc);
         if (!inner) return null;
         const addr = base58Encode(inner.address);
         return { bytes: inner.address, description: `account ${acc.path} = ${addr} (PDA, bump ${inner.bump})` };
@@ -422,7 +525,7 @@ class IdlPdaResolver {
 
   // --- seeds ----------------------------------------------------------------------------------
 
-  private resolveSeed(seed: IdlSeed): { bytes: Uint8Array; description: string } | null {
+  private async resolveSeed(seed: IdlSeed): Promise<ResolvedSeed | null> {
     if (seed.kind === "const") {
       const bytes = Uint8Array.from(seed.value);
       return { bytes, description: describeConst(bytes) };
@@ -431,7 +534,7 @@ class IdlPdaResolver {
     return this.resolveAccount(seed);
   }
 
-  private resolveProgram(acc: FlatAccount): Uint8Array | null {
+  private async resolveProgram(acc: FlatAccount): Promise<Uint8Array | null> {
     const seed = acc.pda?.program;
     if (!seed) {
       if (this.defaultProgram === undefined) {
@@ -439,7 +542,7 @@ class IdlPdaResolver {
       }
       return parsePubkey(this.defaultProgram);
     }
-    const resolved = this.resolveSeed(seed);
+    const resolved = await this.resolveSeed(seed);
     if (!resolved) return null;
     if (resolved.bytes.length !== 32) {
       throw new ToolInputError(`The PDA program of "${acc.path}" (${resolved.description}) is ${resolved.bytes.length} bytes; a program id must be 32 bytes.`);
@@ -447,27 +550,30 @@ class IdlPdaResolver {
     return resolved.bytes;
   }
 
-  derive(acc: FlatAccount): Derived | null {
+  async derive(acc: FlatAccount): Promise<Derived | null> {
     const pda = acc.pda;
     if (!pda) throw new ToolInputError(`Account "${acc.path}" is not a PDA.`);
     const cached = this.derived.get(acc.path);
     if (cached !== undefined) return cached;
-    const result = this.deriveUncached(acc, pda);
+    const result = await this.deriveUncached(acc, pda);
     this.derived.set(acc.path, result);
     return result;
   }
 
-  private deriveUncached(acc: FlatAccount, pda: NonNullable<FlatAccount["pda"]>): Derived | null {
+  private async deriveUncached(acc: FlatAccount, pda: NonNullable<FlatAccount["pda"]>): Promise<Derived | null> {
     this.stack.push(acc.path);
     try {
-      const resolved = pda.seeds.map((s) => ({ kind: s.kind, r: this.resolveSeed(s) }));
-      const program = this.resolveProgram(acc);
+      const resolved: { kind: IdlSeed["kind"]; r: ResolvedSeed | null }[] = [];
+      for (const s of pda.seeds) resolved.push({ kind: s.kind, r: await this.resolveSeed(s) });
+      const program = await this.resolveProgram(acc);
       if (program === null || resolved.some((x) => x.r === null)) return null;
       const bytes = resolved.map((x) => (x.r as { bytes: Uint8Array }).bytes);
       const { address, bump } = findProgramAddress(bytes, program);
       const seeds = resolved.map((x) => {
-        const r = x.r as { bytes: Uint8Array; description: string };
-        return { kind: x.kind, description: r.description, hex: toHex(r.bytes) };
+        const r = x.r as ResolvedSeed;
+        const out: SeedOut = { kind: x.kind, description: r.description, hex: toHex(r.bytes) };
+        if (r.source !== undefined) out.source = r.source;
+        return out;
       });
       return { address, bump, program, seeds };
     } catch (err) {
@@ -513,7 +619,7 @@ export const pdaFromIdlTool: ToolDefinition<FromIdlInput> = {
   title: "Derive a PDA from the IDL",
   description:
     "Derives the address of an instruction account from the PDA seeds declared in the Anchor IDL, resolving constant seeds, instruction arguments, " +
-    "other accounts (including fixed addresses and nested PDAs) and the seed program. Works offline; if an input is missing, the error lists every value to pass.",
+    "other accounts (including fixed addresses and nested PDAs) and the seed program. Works offline, except for seeds that read a field of another account: those read it from the local validator (SOLANA_DX_RPC_URL). If an input is missing, the error lists every value to pass.",
   inputSchema: {
     type: "object",
     properties: {
@@ -558,8 +664,8 @@ export const pdaFromIdlTool: ToolDefinition<FromIdlInput> = {
     const loaded = await loadProgram(ctx, input.program, input.workspace);
     const ix = findInstruction(loaded.idl, input.instruction);
     const acc = findPdaAccount(ix, input.account);
-    const resolver = new IdlPdaResolver(loaded.idl, ix, input.args ?? {}, input.accounts ?? {}, loaded.address);
-    const derived = resolver.derive(acc);
+    const resolver = new IdlPdaResolver(loaded.idl, ix, input.args ?? {}, input.accounts ?? {}, loaded.address, ctx);
+    const derived = await resolver.derive(acc);
     if (!derived) {
       const lines = [...resolver.missing.values()].map((l) => `- ${l}`);
       throw new ToolInputError(`Cannot derive "${acc.path}" of ${loaded.idl.metadata.name}.${ix.name}; missing inputs:\n${lines.join("\n")}`);

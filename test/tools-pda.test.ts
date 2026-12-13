@@ -1,4 +1,6 @@
 import { test } from "node:test";
+import { createServer } from "node:http";
+import type { Server } from "node:http";
 import assert from "node:assert/strict";
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -322,7 +324,7 @@ test("pda_from_idl: cycles and on-chain field seeds are reported as missing", as
     assert.equal(b["address"], expected([parsePubkey(OTHER)], COUNTER_ID).address);
     await assert.rejects(
       pdaFromIdlTool.handler({ program: "counter", instruction: "nested", account: "owned" }, ws.ctx),
-      /needs on-chain account data \(planned for increment 002\)/,
+      /account "authority"/,
     );
     const owned = sc(
       await pdaFromIdlTool.handler({ program: "counter", instruction: "nested", account: "owned", accounts: { "counter.authority": AUTHORITY } }, ws.ctx),
@@ -425,6 +427,135 @@ test("pda_from_idl: nested PDAs shared by several seeds are derived once", { tim
     assert.equal(s["address"], base58Encode(prev));
     // A missing input at the bottom is reported once, also without exponential work.
     await assert.rejects(pdaFromIdlTool.handler({ program: "counter", instruction: "nested", account: `p${DEPTH}` }, ws.ctx), /account "authority"/);
+  } finally {
+    ws.cleanup();
+  }
+});
+
+// On-chain seeds: a fake JSON-RPC server (127.0.0.1, ephemeral port) serves encoded accounts.
+
+const COUNTER_DISC = [255, 176, 4, 245, 188, 253, 124, 25];
+const OTHER_DISC = [1, 1, 1, 1, 1, 1, 1, 1];
+const onchainIdl = {
+  ...syntheticIdl,
+  accounts: [
+    { name: "Counter", discriminator: COUNTER_DISC },
+    { name: "Other", discriminator: OTHER_DISC },
+  ],
+  types: [
+    ...syntheticIdl.types,
+    { name: "Counter", type: { kind: "struct", fields: [{ name: "authority", type: "pubkey" }, { name: "count", type: "u64" }] } },
+    { name: "Other", type: { kind: "struct", fields: [{ name: "authority", type: "pubkey" }] } },
+  ],
+};
+const counterAddress = base58Encode(findProgramAddress([utf8("counter"), parsePubkey(AUTHORITY)], parsePubkey(COUNTER_ID)).address);
+
+function counterData(owner: string, count: bigint): Uint8Array {
+  return Uint8Array.from([...COUNTER_DISC, ...parsePubkey(owner), ...u64(count)]);
+}
+
+async function withRpc(
+  accounts: Record<string, Uint8Array>,
+  run: (url: string, calls: () => number) => Promise<void>,
+): Promise<void> {
+  let calls = 0;
+  const server: Server = createServer((req, res) => {
+    const chunks: Buffer[] = [];
+    req.on("data", (d: Buffer) => chunks.push(d));
+    req.on("end", () => {
+      calls++;
+      const body = JSON.parse(Buffer.concat(chunks).toString("utf8")) as { id: number; params: [string] };
+      const data = accounts[body.params[0]];
+      const value = data === undefined ? null : { lamports: 1, owner: COUNTER_ID, data: [Buffer.from(data).toString("base64"), "base64"], executable: false };
+      res.setHeader("content-type", "application/json");
+      res.end(JSON.stringify({ jsonrpc: "2.0", id: body.id, result: { context: { slot: 1 }, value } }));
+    });
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  try {
+    const addr = server.address();
+    assert.ok(addr && typeof addr === "object");
+    await run(`http://127.0.0.1:${addr.port}`, () => calls);
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+}
+
+const ownedInput = { program: "counter", instruction: "nested", account: "owned", accounts: { authority: AUTHORITY } };
+
+test("pda_from_idl: a seed that reads a field of another account is read from the validator", async () => {
+  const ws = withWorkspace(onchainIdl);
+  try {
+    await withRpc({ [counterAddress]: counterData(OTHER, 5n) }, async (url, calls) => {
+      const s = sc(await pdaFromIdlTool.handler(ownedInput, { cwd: ws.ctx.cwd, env: { SOLANA_DX_RPC_URL: url } }));
+      assert.equal(s["address"], expected([parsePubkey(OTHER)], COUNTER_ID).address);
+      const seed = (s["seeds"] as { source?: string; description: string }[])[0];
+      assert.equal(seed?.source, "onchain");
+      assert.match(seed?.description ?? "", /account counter\.authority \(Counter\) = ATokenG.* \(read from /);
+      assert.equal(calls(), 1);
+    });
+  } finally {
+    ws.cleanup();
+  }
+});
+
+test("pda_from_idl: on-chain seed failures become missing inputs with a reason", async () => {
+  const ws = withWorkspace(onchainIdl);
+  try {
+    // Account missing.
+    await withRpc({}, async (url) => {
+      await assert.rejects(
+        pdaFromIdlTool.handler(ownedInput, { cwd: ws.ctx.cwd, env: { SOLANA_DX_RPC_URL: url } }),
+        (e: unknown) => {
+          assert.ok(e instanceof ToolInputError);
+          assert.match(e.message, /could not read "counter" from the validator: account .* does not exist on the validator/);
+          assert.match(e.message, /accounts: \{ "counter\.authority"/);
+          return true;
+        },
+      );
+    });
+    // Wrong account type.
+    await withRpc({ [counterAddress]: Uint8Array.from([...OTHER_DISC, ...parsePubkey(OTHER)]) }, async (url) => {
+      await assert.rejects(
+        pdaFromIdlTool.handler(ownedInput, { cwd: ws.ctx.cwd, env: { SOLANA_DX_RPC_URL: url } }),
+        /is a Other account, but the seed expects Counter/,
+      );
+    });
+    // Undecodable data.
+    await withRpc({ [counterAddress]: Uint8Array.of(1, 2, 3) }, async (url) => {
+      await assert.rejects(
+        pdaFromIdlTool.handler(ownedInput, { cwd: ws.ctx.cwd, env: { SOLANA_DX_RPC_URL: url } }),
+        /does not match any account type in the IDL/,
+      );
+    });
+    // Validator down: take a free port, close it and point at it.
+    const closed = createServer();
+    await new Promise<void>((resolve) => closed.listen(0, "127.0.0.1", resolve));
+    const port = (closed.address() as { port: number }).port;
+    await new Promise<void>((resolve) => closed.close(() => resolve()));
+    await assert.rejects(
+      pdaFromIdlTool.handler(ownedInput, { cwd: ws.ctx.cwd, env: { SOLANA_DX_RPC_URL: `http://127.0.0.1:${port}` } }),
+      /could not read "counter" from the validator: .+/,
+    );
+  } finally {
+    ws.cleanup();
+  }
+});
+
+test("pda_from_idl: a user value for the full seed path wins without any RPC call", async () => {
+  const ws = withWorkspace(onchainIdl);
+  try {
+    await withRpc({ [counterAddress]: counterData(OTHER, 5n) }, async (url, calls) => {
+      const s = sc(
+        await pdaFromIdlTool.handler(
+          { ...ownedInput, accounts: { authority: AUTHORITY, "counter.authority": AUTHORITY } },
+          { cwd: ws.ctx.cwd, env: { SOLANA_DX_RPC_URL: url } },
+        ),
+      );
+      assert.equal(s["address"], expected([parsePubkey(AUTHORITY)], COUNTER_ID).address);
+      assert.equal((s["seeds"] as { source?: string }[])[0]?.source, undefined);
+      assert.equal(calls(), 0);
+    });
   } finally {
     ws.cleanup();
   }
