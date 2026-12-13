@@ -22,3 +22,4 @@
 - **Compute exhaustion in `tx_failures`:** the list shows the raw error; only `tx_explain` reads the logs that say the compute budget ran out.
 - **Hand-made transaction fixtures:** two differ slightly from real output (overflow error location, event payload size); the recorded fixtures are the reference.
 - **Remote RPC per tool call:** only loopback or the `SOLANA_DX_RPC_URL` endpoint are accepted, so a model cannot pick a remote host.
+- **Total size budget for decoded output:** arrays, strings and the text are capped, but the structured result is bounded only by the account or transaction size (RPC responses are capped at 50 MiB).
