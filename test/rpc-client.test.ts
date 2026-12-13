@@ -5,6 +5,7 @@ import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import {
   createRpcClient,
+  displayRpcUrl,
   getAccountInfo,
   getHealth,
   getMinimumBalanceForRentExemption,
@@ -275,4 +276,68 @@ test("real server: connection refused on a closed port", async () => {
     assert.ok(err.message.startsWith(`Cannot reach the RPC endpoint at ${url}`));
     return true;
   });
+});
+
+// ---------- displayRpcUrl, redirects, remote messages ----------
+
+test("displayRpcUrl hides path and query", () => {
+  assert.equal(displayRpcUrl("http://127.0.0.1:8899"), "http://127.0.0.1:8899");
+  assert.equal(displayRpcUrl("http://127.0.0.1:8899/"), "http://127.0.0.1:8899");
+  assert.equal(displayRpcUrl("https://rpc.example/?api-key=SECRET"), "https://rpc.example/…");
+  assert.equal(displayRpcUrl("https://rpc.example/v2/SECRETTOKEN"), "https://rpc.example/…");
+  assert.doesNotMatch(displayRpcUrl("https://rpc.example/v2/SECRETTOKEN?k=SECRET"), /SECRET/);
+  assert.equal(displayRpcUrl("not a url"), "<invalid URL>");
+});
+
+test("errors never echo the path or query of the URL", async () => {
+  const url = "https://rpc.example/v2/SECRETTOKEN?api-key=SECRET";
+  const down = createRpcClient(url, {
+    fetch: (async () => {
+      throw new TypeError("fetch failed");
+    }) as typeof fetch,
+  });
+  await assert.rejects(getHealth(down), (e: unknown) => {
+    assert.ok(e instanceof RpcError);
+    assert.doesNotMatch(e.message, /SECRET/);
+    assert.match(e.message, /https:\/\/rpc\.example\/…/);
+    return true;
+  });
+  const http500 = createRpcClient(url, { fetch: (async () => new Response("x", { status: 500 })) as typeof fetch });
+  await assert.rejects(getHealth(http500), (e: unknown) => e instanceof RpcError && !/SECRET/.test(e.message));
+});
+
+test("remote JSON-RPC error messages are truncated to 300 chars", async () => {
+  const c = createRpcClient(URL_, {
+    fetch: fakeFetch((req) => Response.json({ jsonrpc: "2.0", id: req.body.id, error: { code: -32000, message: "x".repeat(1000) } })),
+  });
+  await assert.rejects(getHealth(c), (e: unknown) => e instanceof RpcError && e.message.length <= 301 && e.code === -32000);
+});
+
+test("fetch is called with redirect: error", async () => {
+  const log: Captured[] = [];
+  const c = createRpcClient(URL_, { fetch: fakeFetch(jsonReply("ok"), log) });
+  await getHealth(c);
+  assert.equal(log[0]?.init?.redirect, "error");
+});
+
+test("a 30x response is not followed and becomes an RpcError", async () => {
+  let hits = 0;
+  const target = createServer((_q, r) => {
+    hits++;
+    r.end("{}");
+  });
+  const redirector = createServer((_q, r) => {
+    r.writeHead(302, { location: `http://127.0.0.1:${(target.address() as AddressInfo).port}/` });
+    r.end();
+  });
+  await new Promise<void>((res) => target.listen(0, "127.0.0.1", res));
+  await new Promise<void>((res) => redirector.listen(0, "127.0.0.1", res));
+  try {
+    const c = createRpcClient(`http://127.0.0.1:${(redirector.address() as AddressInfo).port}`);
+    await assert.rejects(getHealth(c), RpcError);
+    assert.equal(hits, 0);
+  } finally {
+    target.close();
+    redirector.close();
+  }
 });

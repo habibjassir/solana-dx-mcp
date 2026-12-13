@@ -4,10 +4,10 @@ import type { SpaceReport } from "../anchor/idl-size.ts";
 import { DEFAULT_RENT, lamportsToSol, MAX_PERMITTED_DATA_LENGTH, rentExemptMinimum } from "../solana/rent.ts";
 import { ok, ToolInputError } from "../mcp/types.ts";
 import type { ToolContext, ToolDefinition } from "../mcp/types.ts";
-import { createRpcClient, getMinimumBalanceForRentExemption, rpcUrlFromEnv } from "../rpc/client.ts";
+import { displayRpcUrl, getMinimumBalanceForRentExemption } from "../rpc/client.ts";
 import { RpcError } from "../rpc/types.ts";
 import type { RpcClient } from "../rpc/types.ts";
-import { asInputErrors, loadProgram, rpcUrlProperty, suggestPrograms, workspaceProperty } from "./common.ts";
+import { asInputErrors, loadProgram, rpcFromContext, rpcUrlProperty, suggestPrograms, workspaceProperty } from "./common.ts";
 
 type RentSource = "auto" | "rpc" | "estimate";
 
@@ -24,19 +24,11 @@ interface RentInput {
   rpcUrl?: string;
 }
 
-/** Builds the RPC client like rpcFromContext, with an optional timeout; a bad URL becomes a ToolInputError. */
-function rentRpcClient(ctx: ToolContext, rpcUrl: string | undefined, timeoutMs?: number): Promise<RpcClient> {
-  return asInputErrors(() => {
-    const url = rpcUrl !== undefined && rpcUrl.trim() !== "" ? rpcUrlFromEnv({ SOLANA_DX_RPC_URL: rpcUrl }) : rpcUrlFromEnv(ctx.env);
-    return createRpcClient(url, timeoutMs === undefined ? {} : { timeoutMs });
-  });
-}
-
 /** Asks the validator for the rent-exempt minimum; rejects with RpcError on failure or an unexpected answer. */
 async function rpcRent(client: RpcClient, dataLen: number): Promise<number> {
   const value = await getMinimumBalanceForRentExemption(client, dataLen);
   if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) {
-    throw new RpcError(`RPC endpoint at ${client.url} returned an unexpected rent value`);
+    throw new RpcError(`RPC endpoint at ${displayRpcUrl(client.url)} returned an unexpected rent value`);
   }
   return value;
 }
@@ -133,17 +125,17 @@ export const rentTool: ToolDefinition<RentInput> = {
     const mode: RentSource = input.source ?? "auto";
     let fromRpc: { lamports: number; url: string } | undefined;
     if (mode === "rpc") {
-      const client = await rentRpcClient(ctx, input.rpcUrl);
+      const client = await rpcFromContext(ctx, input.rpcUrl);
       try {
-        fromRpc = { lamports: await rpcRent(client, dataLen), url: client.url };
+        fromRpc = { lamports: await rpcRent(client, dataLen), url: displayRpcUrl(client.url) };
       } catch (err) {
         if (err instanceof RpcError) throw new ToolInputError(err.message);
         throw err;
       }
     } else if (mode === "auto") {
-      const client = await rentRpcClient(ctx, input.rpcUrl, AUTO_RPC_TIMEOUT_MS);
+      const client = await rpcFromContext(ctx, input.rpcUrl, { timeoutMs: AUTO_RPC_TIMEOUT_MS });
       try {
-        fromRpc = { lamports: await rpcRent(client, dataLen), url: client.url };
+        fromRpc = { lamports: await rpcRent(client, dataLen), url: displayRpcUrl(client.url) };
       } catch (err) {
         if (!(err instanceof RpcError)) throw err;
         // No validator (or an unusable answer): fall back to the estimate.

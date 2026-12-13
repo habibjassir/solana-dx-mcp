@@ -242,3 +242,21 @@ test("estimate mode never calls the RPC", async () => {
     await rpc.close();
   }
 });
+
+test("remote rpcUrl is rejected in every source that would contact it, never a silent fallback", async () => {
+  for (const source of ["auto", "rpc"] as const) {
+    await assert.rejects(rentTool.handler({ bytes: 165, source, rpcUrl: "http://169.254.169.254" }, ctx), ToolInputError);
+  }
+});
+
+test("rent output hides the path and query of the configured RPC URL", async () => {
+  const rpc = await fakeRpc((n) => rentExemptMinimum(n));
+  try {
+    const withKey = { cwd: ctx.cwd, env: { SOLANA_DX_RPC_URL: `${rpc.url}/v2/SECRETTOKEN?k=SECRET` } };
+    const r = await rentTool.handler({ bytes: 165, source: "rpc" }, withKey).catch((e: unknown) => e);
+    const text = r instanceof Error ? r.message : JSON.stringify(r);
+    assert.doesNotMatch(text, /SECRET/);
+  } finally {
+    await rpc.close();
+  }
+});

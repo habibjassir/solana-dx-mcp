@@ -30,6 +30,20 @@ export interface RpcClientOptions {
   maxResponseBytes?: number;
 }
 
+/** Safe form of an RPC URL for messages: the origin, plus "/…" when a path or query exists (which may hold API keys). */
+export function displayRpcUrl(url: string): string {
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return "<invalid URL>";
+  }
+  const hasMore = parsed.pathname !== "/" || parsed.search !== "";
+  return `${parsed.origin}${hasMore ? "/…" : ""}`;
+}
+
+const MAX_REMOTE_MESSAGE = 300;
+
 function unreachable(url: string): RpcError {
   return new RpcError(
     `Cannot reach the RPC endpoint at ${url} (is solana-test-validator running? start one with \`solana-dx validator\`)`,
@@ -73,6 +87,7 @@ export function createRpcClient(url: string, options: RpcClientOptions = {}): Rp
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const maxBytes = options.maxResponseBytes ?? DEFAULT_MAX_RESPONSE_BYTES;
   const doFetch = options.fetch ?? fetch;
+  const shown = displayRpcUrl(url);
   let nextId = 1;
 
   async function call<T>(method: string, params: unknown[]): Promise<T> {
@@ -81,7 +96,7 @@ export function createRpcClient(url: string, options: RpcClientOptions = {}): Rp
     const abort = new AbortController();
     const signal = AbortSignal.any([timeoutSignal, abort.signal]);
     const timeoutError = (): RpcError =>
-      new RpcError(`RPC request to ${url} timed out after ${timeoutMs} ms (method ${method})`);
+      new RpcError(`RPC request to ${shown} timed out after ${timeoutMs} ms (method ${method})`);
 
     let res: Response;
     try {
@@ -90,45 +105,46 @@ export function createRpcClient(url: string, options: RpcClientOptions = {}): Rp
         headers: { "content-type": "application/json", accept: "application/json" },
         body: JSON.stringify({ jsonrpc: "2.0", id, method, params }),
         signal,
+        redirect: "error",
       });
     } catch (err) {
       if (isTimeout(err, timeoutSignal)) throw timeoutError();
-      throw unreachable(url);
+      throw unreachable(shown);
     }
 
     let text: string;
     try {
       if (!res.ok) {
         abort.abort();
-        throw new RpcError(`RPC endpoint at ${url} returned HTTP ${res.status}${res.statusText ? ` ${res.statusText}` : ""}`);
+        throw new RpcError(`RPC endpoint at ${shown} returned HTTP ${res.status}${res.statusText ? ` ${res.statusText}` : ""}`);
       }
       text = await readLimited(res, maxBytes, abort);
     } catch (err) {
       if (err instanceof RpcError) throw err;
       if (isTimeout(err, timeoutSignal)) throw timeoutError();
-      throw new RpcError(`Failed to read the RPC response from ${url}`);
+      throw new RpcError(`Failed to read the RPC response from ${shown}`);
     }
 
     let body: unknown;
     try {
       body = JSON.parse(text);
     } catch {
-      throw new RpcError(`RPC endpoint at ${url} returned invalid JSON (method ${method})`);
+      throw new RpcError(`RPC endpoint at ${shown} returned invalid JSON (method ${method})`);
     }
     if (!isRecord(body)) {
-      throw new RpcError(`RPC endpoint at ${url} returned an unexpected response (method ${method})`);
+      throw new RpcError(`RPC endpoint at ${shown} returned an unexpected response (method ${method})`);
     }
     const error = body["error"];
     if (error !== undefined && error !== null) {
       if (isRecord(error)) {
         const message = typeof error["message"] === "string" ? error["message"] : "RPC error";
         const code = typeof error["code"] === "number" ? error["code"] : undefined;
-        throw new RpcError(message, code, error["data"]);
+        throw new RpcError(message.length > MAX_REMOTE_MESSAGE ? `${message.slice(0, MAX_REMOTE_MESSAGE)}…` : message, code, error["data"]);
       }
       throw new RpcError("RPC error");
     }
     if (!("result" in body)) {
-      throw new RpcError(`RPC endpoint at ${url} returned no result (method ${method})`);
+      throw new RpcError(`RPC endpoint at ${shown} returned no result (method ${method})`);
     }
     return body["result"] as T;
   }

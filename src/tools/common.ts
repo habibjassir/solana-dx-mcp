@@ -92,14 +92,43 @@ export async function suggestPrograms(ctx: ToolContext): Promise<string[]> {
 export const rpcUrlProperty: JsonSchema = {
   type: "string",
   maxLength: 512,
-  description: "JSON-RPC endpoint (defaults to SOLANA_DX_RPC_URL, then http://127.0.0.1:8899, the local validator).",
+  description:
+    "JSON-RPC endpoint, local endpoints only (127.0.0.1, localhost, ::1); remote endpoints are configured with SOLANA_DX_RPC_URL. Defaults to SOLANA_DX_RPC_URL, then http://127.0.0.1:8899.",
 };
 
-/** Creates the read-only RPC client for a tool call; a bad URL becomes a ToolInputError. */
-export function rpcFromContext(ctx: ToolContext, rpcUrl?: string): Promise<RpcClient> {
+const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]", "::1"]);
+
+/** True when the per-call URL is a loopback endpoint or exactly the one configured in SOLANA_DX_RPC_URL. */
+function isAllowedCallUrl(candidate: string, env: ToolContext["env"]): boolean {
+  const parsed = new URL(candidate);
+  if (LOOPBACK_HOSTS.has(parsed.hostname)) return true;
+  const configured = env["SOLANA_DX_RPC_URL"]?.trim();
+  if (configured === undefined || configured === "") return false;
+  try {
+    return new URL(configured).href === parsed.href;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Creates the read-only RPC client for a tool call; a bad URL becomes a ToolInputError.
+ * A per-call rpcUrl must be a loopback endpoint or equal to SOLANA_DX_RPC_URL: remote hosts are never chosen by the caller.
+ */
+export function rpcFromContext(ctx: ToolContext, rpcUrl?: string, options?: { timeoutMs?: number }): Promise<RpcClient> {
   return asInputErrors(() => {
-    const url = rpcUrl !== undefined && rpcUrl.trim() !== "" ? rpcUrlFromEnv({ SOLANA_DX_RPC_URL: rpcUrl }) : rpcUrlFromEnv(ctx.env);
-    return createRpcClient(url);
+    let url: string;
+    if (rpcUrl !== undefined && rpcUrl.trim() !== "") {
+      url = rpcUrlFromEnv({ SOLANA_DX_RPC_URL: rpcUrl });
+      if (!isAllowedCallUrl(url, ctx.env)) {
+        throw new ToolInputError(
+          "rpcUrl only accepts local endpoints (127.0.0.1, localhost, ::1) or the URL set in SOLANA_DX_RPC_URL; configure remote endpoints with the SOLANA_DX_RPC_URL environment variable.",
+        );
+      }
+    } else {
+      url = rpcUrlFromEnv(ctx.env);
+    }
+    return createRpcClient(url, options?.timeoutMs === undefined ? {} : { timeoutMs: options.timeoutMs });
   });
 }
 
