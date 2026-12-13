@@ -20,9 +20,21 @@ Each feature is exercised once:
 | `set_limit(limit: u8)` | custom error `LimitTooHigh` (6001) when `limit > 100`; stores an `Option<u8>` |
 | `burn_compute(iterations: u32)` | compute units: `200` succeeds well within 200k CU, `1_000_000` exceeds the budget |
 | `transfer_lamports(amount: u64)` | CPI to the System Program from the authority to the counter PDA |
+| `increment_cpi_event(amount: u64)` | like `increment`, but emits `CounterIncremented` with `emit_cpi!` (self-CPI signed by the `["__event_authority"]` PDA; needs the `event-cpi` feature of `anchor-lang`) |
+| `create_note(text: String)` | `init` of the PDA `["note", counter.authority]`, seeded by a field of another account (`text` up to 32 bytes) |
+| `init_gauges()` | `init` of two zero-copy accounts through `AccountLoader::load_init`: `["gauge", authority]` and `["packed", authority]` |
 
-Account `Counter`: `authority: Pubkey`, `count: u64`, `bump: u8`,
-`limit: Option<u8>`, `name: String`.
+Accounts:
+
+- `Counter`: `authority: Pubkey`, `count: u64`, `bump: u8`, `limit: Option<u8>`,
+  `name: String`.
+- `Note`: `counter: Pubkey`, `text: String`.
+- `Gauge` (`zero_copy(unsafe)`, `repr(C)` with implicit padding): `kind: u8`,
+  `big: u128`, `flags: u16`, `total: u64`, `owner: Pubkey`, `samples: [u32; 5]`,
+  `last: i64`. On SBF `u128` is 8-byte aligned, so the struct is 104 bytes
+  (account space 112).
+- `PackedGauge` (`zero_copy(unsafe)`, `repr(C, packed)`): `kind: u8`,
+  `total: u64`, `owner: Pubkey`. 41 bytes (account space 49).
 
 ## How it is built
 

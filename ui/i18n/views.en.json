@@ -86,6 +86,8 @@
   "explorer.pda.derive": "Derive",
   "explorer.pda.bump": "bump {bump}",
   "explorer.pda.seeds": "Seeds",
+  "explorer.pda.fromValidator": "(read from the validator)",
+  "explorer.pda.onchainNote": "Some seeds come from account data read from the validator.",
 
   "explorer.account.fields": "Fields",
   "explorer.account.noFields": "No fields found in the IDL for this account type.",
@@ -93,6 +95,7 @@
   "explorer.account.discriminator": "Discriminator",
   "explorer.account.sizeAndRent": "Size and rent",
   "explorer.account.dataSize": "Data size",
+  "explorer.account.zeroCopy": "zero-copy (C layout)",
   "explorer.account.rentLamports": "Rent-exempt minimum",
   "explorer.account.rentSol": "In SOL",
   "explorer.account.sourceValidator": "From the validator",
@@ -182,6 +185,7 @@
   "tx.ix.unnamed": "unnamed",
   "tx.ix.inner": "Inner instructions ({count})",
   "tx.ix.depth": "depth {depth}",
+  "tx.ix.emitCpi": "emit_cpi event",
 
   "tx.table.position": "Position",
   "tx.table.name": "Name",
@@ -195,6 +199,8 @@
   "tx.cu.none": "No compute unit data in the logs.",
 
   "tx.events.title": "Events ({count})",
+  "tx.events.viaCpi": "via CPI",
+  "tx.events.fromLogs": "from logs",
   "tx.events.empty": "No events decoded.",
 
   "tx.logs.title": "Logs",

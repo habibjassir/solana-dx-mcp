@@ -86,6 +86,8 @@
   "explorer.pda.derive": "Derivar",
   "explorer.pda.bump": "bump {bump}",
   "explorer.pda.seeds": "Semillas",
+  "explorer.pda.fromValidator": "(leída del validador)",
+  "explorer.pda.onchainNote": "Algunas semillas vienen de datos de cuenta leídos del validador.",
 
   "explorer.account.fields": "Campos",
   "explorer.account.noFields": "No hay campos en el IDL para este tipo de cuenta.",
@@ -93,6 +95,7 @@
   "explorer.account.discriminator": "Discriminador",
   "explorer.account.sizeAndRent": "Tamaño y renta",
   "explorer.account.dataSize": "Tamaño de los datos",
+  "explorer.account.zeroCopy": "zero-copy (diseño C)",
   "explorer.account.rentLamports": "Mínimo para estar exenta de renta",
   "explorer.account.rentSol": "En SOL",
   "explorer.account.sourceValidator": "Del validador",
@@ -182,6 +185,7 @@
   "tx.ix.unnamed": "sin nombre",
   "tx.ix.inner": "Instrucciones internas ({count})",
   "tx.ix.depth": "profundidad {depth}",
+  "tx.ix.emitCpi": "evento emit_cpi",
 
   "tx.table.position": "Posición",
   "tx.table.name": "Nombre",
@@ -195,6 +199,8 @@
   "tx.cu.none": "No hay datos de unidades de cómputo en los logs.",
 
   "tx.events.title": "Eventos ({count})",
+  "tx.events.viaCpi": "vía CPI",
+  "tx.events.fromLogs": "desde los logs",
   "tx.events.empty": "No se decodificaron eventos.",
 
   "tx.logs.title": "Logs",

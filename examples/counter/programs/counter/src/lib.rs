@@ -1,7 +1,8 @@
 //! Small Anchor program used to record real transaction fixtures against a
 //! local validator. Each instruction exercises one feature once: account
-//! creation (PDA + `InitSpace`), custom errors, events, compute-unit usage and
-//! a CPI to the System Program.
+//! creation (PDA + `InitSpace`), custom errors, events (`emit!` and `emit_cpi!`),
+//! compute-unit usage, a CPI to the System Program, a PDA seeded by a field of
+//! another account and zero-copy accounts (C layout with padding, and packed).
 
 use anchor_lang::prelude::*;
 use anchor_lang::system_program::{transfer, Transfer};
@@ -73,6 +74,52 @@ pub mod counter {
         );
         transfer(cpi_ctx, amount)
     }
+
+    /// Same as `increment`, but emits `CounterIncremented` through a self-CPI
+    /// (`emit_cpi!`), so the event lands in the inner instructions.
+    pub fn increment_cpi_event(ctx: Context<UpdateCounterCpiEvent>, amount: u64) -> Result<()> {
+        let counter = &mut ctx.accounts.counter;
+        counter.count = counter
+            .count
+            .checked_add(amount)
+            .ok_or(CounterError::Overflow)?;
+        let event = CounterIncremented {
+            counter: counter.key(),
+            count: counter.count,
+        };
+
+        emit_cpi!(event);
+        Ok(())
+    }
+
+    /// Creates the `note` PDA, seeded by the `authority` field stored in the
+    /// counter account (not by a signer key).
+    pub fn create_note(ctx: Context<CreateNote>, text: String) -> Result<()> {
+        let note = &mut ctx.accounts.note;
+        note.counter = ctx.accounts.counter.key();
+        note.text = text;
+        Ok(())
+    }
+
+    /// Creates and fills the two zero-copy accounts with fixed, non-zero values.
+    pub fn init_gauges(ctx: Context<InitGauges>) -> Result<()> {
+        let owner = ctx.accounts.authority.key();
+
+        let mut gauge = ctx.accounts.gauge.load_init()?;
+        gauge.kind = 7;
+        gauge.big = (1u128 << 100) + 3;
+        gauge.flags = 0x0102;
+        gauge.total = 123_456_789;
+        gauge.owner = owner;
+        gauge.samples = [1, 2, 3, 4, 5];
+        gauge.last = -42;
+
+        let mut packed = ctx.accounts.packed_gauge.load_init()?;
+        packed.kind = 9;
+        packed.total = 42;
+        packed.owner = owner;
+        Ok(())
+    }
 }
 
 #[derive(Accounts)]
@@ -126,6 +173,65 @@ pub struct TransferLamports<'info> {
     pub system_program: Program<'info, System>,
 }
 
+#[event_cpi]
+#[derive(Accounts)]
+pub struct UpdateCounterCpiEvent<'info> {
+    pub authority: Signer<'info>,
+
+    #[account(
+        mut,
+        seeds = [b"counter", authority.key().as_ref()],
+        bump = counter.bump,
+        has_one = authority
+    )]
+    pub counter: Account<'info, Counter>,
+}
+
+#[derive(Accounts)]
+pub struct CreateNote<'info> {
+    #[account(mut)]
+    pub payer: Signer<'info>,
+
+    pub counter: Account<'info, Counter>,
+
+    #[account(
+        init,
+        payer = payer,
+        space = 8 + Note::INIT_SPACE,
+        seeds = [b"note", counter.authority.as_ref()],
+        bump
+    )]
+    pub note: Account<'info, Note>,
+
+    pub system_program: Program<'info, System>,
+}
+
+#[derive(Accounts)]
+pub struct InitGauges<'info> {
+    #[account(mut)]
+    pub authority: Signer<'info>,
+
+    #[account(
+        init,
+        payer = authority,
+        space = 8 + std::mem::size_of::<Gauge>(),
+        seeds = [b"gauge", authority.key().as_ref()],
+        bump
+    )]
+    pub gauge: AccountLoader<'info, Gauge>,
+
+    #[account(
+        init,
+        payer = authority,
+        space = 8 + std::mem::size_of::<PackedGauge>(),
+        seeds = [b"packed", authority.key().as_ref()],
+        bump
+    )]
+    pub packed_gauge: AccountLoader<'info, PackedGauge>,
+
+    pub system_program: Program<'info, System>,
+}
+
 #[account]
 #[derive(InitSpace)]
 pub struct Counter {
@@ -135,6 +241,39 @@ pub struct Counter {
     pub limit: Option<u8>,
     #[max_len(32)]
     pub name: String,
+}
+
+#[account]
+#[derive(InitSpace)]
+pub struct Note {
+    pub counter: Pubkey,
+    #[max_len(32)]
+    pub text: String,
+}
+
+/// Zero-copy account with C layout and implicit padding between fields (the
+/// field order is chosen so the compiler inserts padding). `zero_copy(unsafe)`
+/// skips bytemuck's derive, which rejects padding; without an explicit
+/// `#[repr]` it would default to `repr(Rust, packed)`.
+#[account(zero_copy(unsafe))]
+#[repr(C)]
+pub struct Gauge {
+    pub kind: u8,
+    pub big: u128,
+    pub flags: u16,
+    pub total: u64,
+    pub owner: Pubkey,
+    pub samples: [u32; 5],
+    pub last: i64,
+}
+
+/// Zero-copy account with C field order and no padding.
+#[account(zero_copy(unsafe))]
+#[repr(C, packed)]
+pub struct PackedGauge {
+    pub kind: u8,
+    pub total: u64,
+    pub owner: Pubkey,
 }
 
 #[event]

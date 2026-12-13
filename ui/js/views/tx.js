@@ -167,7 +167,15 @@ function instructionRow(ctx, ix, cu) {
         "ol",
         null,
         ix.inner.map((/** @type {any} */ inner) =>
-          h("li", null, programLabel(inner.programName, inner.program), " ", h("span", { class: "mono" }, inner.instruction ?? ctx.t("tx.ix.unknown")), " ", h("span", { class: "muted" }, ctx.t("tx.ix.depth", { depth: inner.depth }))),
+          h(
+            "li",
+            inner.instruction === "emit_cpi event" ? { class: "muted" } : null,
+            programLabel(inner.programName, inner.program),
+            " ",
+            h("span", { class: "mono" }, inner.instruction === "emit_cpi event" ? ctx.t("tx.ix.emitCpi") : (inner.instruction ?? ctx.t("tx.ix.unknown"))),
+            " ",
+            h("span", { class: "muted" }, ctx.t("tx.ix.depth", { depth: inner.depth })),
+          ),
         ),
       ),
     );
@@ -266,7 +274,7 @@ export async function renderTx(container, { signature }, ctx) {
         ctx.t("tx.events.title", { count: formatInt(events.length, locale) }),
         events.length === 0
           ? h("div", { class: "empty" }, ctx.t("tx.events.empty"))
-          : events.map((e) => h("div", { class: "card" }, h("h3", null, programLabel(names.get(e.program), e.program), " ", h("span", { class: "mono" }, e.event)), valueTree(ctx, e.value, { link: true }))),
+          : events.map((e) => h("div", { class: "card" }, h("h3", null, programLabel(names.get(e.program), e.program), " ", h("span", { class: "mono" }, e.event), " ", badge("neutral", e.source === "cpi" ? ctx.t("tx.events.viaCpi") : ctx.t("tx.events.fromLogs"))), valueTree(ctx, e.value, { link: true }))),
       ),
       panel(ctx.t("tx.logs.title"), logBlock(ctx, x.logs ?? [])),
       h("p", { class: "muted" }, h("a", { href: routes.home() }, ctx.t("common.backToWorkspace"))),

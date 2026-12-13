@@ -14,10 +14,10 @@ A lightweight, local-first MCP server and CLI for Solana/Anchor development. It 
 | `anchor_list_programs` | `solana-dx programs` | Programs in the workspace, their addresses per cluster and IDL paths |
 | `anchor_get_idl` | `solana-dx idl <program>` | IDL summary or full normalized IDL; narrow with `section` and `name` |
 | `pda_derive` | `solana-dx pda derive <programId> --seeds type:value ...` | PDA and bump from typed seeds |
-| `pda_from_idl` | `solana-dx pda idl <program> <instruction> <account>` | PDA of an instruction account, using the seeds declared in the IDL |
-| `rent_calculate` | `solana-dx rent <bytes>` or `--program --account` | Rent-exempt minimum: from the validator when one runs, otherwise estimated |
-| `account_decode` | `solana-dx account <address>` | Fetches an account and decodes it with the workspace IDL, or as an SPL Token mint or account |
-| `tx_explain` | `solana-dx tx <signature>` | Decoded instructions, the error explained (IDL, Anchor or native), Anchor error details, events and compute units per instruction |
+| `pda_from_idl` | `solana-dx pda idl <program> <instruction> <account>` | PDA of an instruction account, using the seeds declared in the IDL; seeds that depend on another account are read from the local validator |
+| `rent_calculate` | `solana-dx rent <bytes>` or `--program --account` | Rent-exempt minimum: from the validator when one runs, otherwise estimated; zero-copy accounts are sized with their C layout |
+| `account_decode` | `solana-dx account <address>` | Fetches an account and decodes it with the workspace IDL, or as an SPL Token mint or account; zero-copy accounts are supported |
+| `tx_explain` | `solana-dx tx <signature>` | Decoded instructions, the error explained (IDL, Anchor or native), Anchor error details, events (including `emit_cpi!`) and compute units per instruction |
 | `tx_failures` | `solana-dx failures <program>` | Recent failed transactions of a program, ready for `tx` |
 
 Legacy (pre-0.30) IDLs are normalized to the current format.

@@ -15,7 +15,10 @@ import { base58Decode, base58Encode } from "../src/solana/base58.ts";
 import { createProgramAddress, findProgramAddress } from "../src/solana/pda.ts";
 import { explainTransaction } from "../src/solana/tx-explain.ts";
 import type { TxExplanation, TxProgramInfo } from "../src/solana/tx-explain.ts";
+import { accountSpace } from "../src/anchor/idl-size.ts";
+import { zeroCopyLayout } from "../src/anchor/zero-copy.ts";
 import { accountDecodeTool } from "../src/tools/account.ts";
+import { pdaFromIdlTool } from "../src/tools/pda.ts";
 import { formatExplanation } from "../src/tools/tx.ts";
 
 const recordedDir = path.join(import.meta.dirname, "fixtures", "recorded");
@@ -49,6 +52,17 @@ function pdaOf(authority: string): string {
   return base58Encode(address);
 }
 
+function pdaFor(seed: string, authority: string): string {
+  return base58Encode(findProgramAddress([new TextEncoder().encode(seed), base58Decode(authority)], base58Decode(COUNTER)).address);
+}
+
+function accountData(r: Recorded): { value: RpcAccountInfo; data: Uint8Array } {
+  const value = r.account?.value;
+  assert.ok(value, `${r._recorded.case} has an account`);
+  assert.equal(value.owner, COUNTER);
+  return { value, data: new Uint8Array(Buffer.from(value.data[0], "base64")) };
+}
+
 function staticKeys(tx: RpcTransaction): string[] {
   return (tx.transaction.message as unknown as { accountKeys: string[] }).accountKeys;
 }
@@ -65,6 +79,12 @@ const explain = (file: string): TxExplanation => {
 const accountFixture = readRecorded("account-counter.json");
 const ALICE = staticKeys(loadTx("01-initialize.json"))[0] ?? "";
 const ALICE_COUNTER = accountFixture._recorded.address ?? "";
+const noteFixture = readRecorded("account-note.json");
+const gaugeFixture = readRecorded("account-gauge.json");
+const packedGaugeFixture = readRecorded("account-packed-gauge.json");
+const ALICE_NOTE = noteFixture._recorded.address ?? "";
+const ALICE_GAUGE = gaugeFixture._recorded.address ?? "";
+const ALICE_PACKED_GAUGE = packedGaugeFixture._recorded.address ?? "";
 
 let server: http.Server;
 let rpcUrl: string;
@@ -108,13 +128,22 @@ test("recorded fixtures: every case file is present and labelled", () => {
     "09-transfer-lamports.json",
     "10-system-transfer-insufficient.json",
     "11-v0-lookup-table.json",
+    "12-increment-cpi-event.json",
+    "13-create-note.json",
+    "14-init-gauges.json",
     "account-counter.json",
+    "account-gauge.json",
+    "account-note.json",
+    "account-packed-gauge.json",
   ]);
   for (const file of files) {
     const raw = readRecorded(file);
     assert.equal(raw._recorded.case, file.replace(/^\d+-/, "").replace(/\.json$/, ""));
   }
   assert.equal(ALICE_COUNTER, pdaOf(ALICE));
+  assert.equal(ALICE_NOTE, pdaFor("note", ALICE));
+  assert.equal(ALICE_GAUGE, pdaFor("gauge", ALICE));
+  assert.equal(ALICE_PACKED_GAUGE, pdaFor("packed", ALICE));
 });
 
 test("01 initialize: success, name arg, CPI to System CreateAccount, CU, no warnings", () => {
@@ -192,7 +221,7 @@ test("04 set_limit(101): custom 6001 LimitTooHigh with the require! location", (
   assert.equal(e.name, "LimitTooHigh");
   assert.equal(e.message, "Limit must be 100 or less");
   assert.equal(e.source, "idl");
-  assert.equal(e.anchor?.location, "programs/counter/src/lib.rs:46");
+  assert.equal(e.anchor?.location, "programs/counter/src/lib.rs:47");
   assert.equal(e.anchor?.account, undefined);
 });
 
@@ -386,6 +415,152 @@ test("account-counter: account_decode output over a fake RPC serving the recorde
   assert.match(text, /name: alice/);
   assert.match(text, /\(28 unused byte\(s\) after the decoded value\)/);
   assert.doesNotMatch(text, /warning:/);
+});
+
+test("12 increment_cpi_event(3): CounterIncremented from the emit_cpi! self-CPI, no warnings", () => {
+  const eventAuthority = base58Encode(
+    findProgramAddress([new TextEncoder().encode("__event_authority")], base58Decode(COUNTER)).address,
+  );
+  const x = explain("12-increment-cpi-event.json");
+  assert.equal(x.status, "success");
+  assert.deepEqual(x.warnings, []);
+  assert.equal(x.instructions.length, 1);
+  const [ix] = x.instructions;
+  assert.equal(ix?.instruction, "increment_cpi_event");
+  assert.deepEqual(ix?.args, { amount: "3" });
+  assert.deepEqual(ix?.accounts, [
+    { name: "authority", address: ALICE, writable: true, signer: true },
+    { name: "counter", address: ALICE_COUNTER, writable: true, signer: false },
+    { name: "event_authority", address: eventAuthority, writable: false, signer: false },
+    { name: "program", address: COUNTER, writable: false, signer: false },
+  ]);
+  assert.deepEqual(ix?.inner, [{ depth: 2, program: COUNTER, programName: "counter", instruction: "emit_cpi event" }]);
+  // 12 (after case 11) + 3; no "Program data:" line, the event is only in the inner instruction.
+  assert.ok(!x.logs.some((l) => l.startsWith("Program data:")));
+  assert.deepEqual(x.events, [
+    { program: COUNTER, event: "CounterIncremented", value: { counter: ALICE_COUNTER, count: "15" }, source: "cpi" },
+  ]);
+});
+
+test("13 create_note(\"hello\"): decoded with the note PDA and a CPI to System CreateAccount", () => {
+  const x = explain("13-create-note.json");
+  assert.equal(x.status, "success");
+  assert.deepEqual(x.warnings, []);
+  const [ix] = x.instructions;
+  assert.equal(ix?.instruction, "create_note");
+  assert.deepEqual(ix?.args, { text: "hello" });
+  assert.deepEqual(ix?.accounts, [
+    { name: "payer", address: ALICE, writable: true, signer: true },
+    { name: "counter", address: ALICE_COUNTER, writable: false, signer: false },
+    { name: "note", address: ALICE_NOTE, writable: true, signer: false },
+    { name: "system_program", address: SYSTEM, writable: false, signer: false },
+  ]);
+  assert.deepEqual(ix?.inner, [{ depth: 2, program: SYSTEM, programName: "System Program", instruction: "CreateAccount" }]);
+  assert.deepEqual(x.events, []);
+});
+
+test("14 init_gauges(): decoded, two CPIs to System CreateAccount", () => {
+  const x = explain("14-init-gauges.json");
+  assert.equal(x.status, "success");
+  assert.deepEqual(x.warnings, []);
+  const [ix] = x.instructions;
+  assert.equal(ix?.instruction, "init_gauges");
+  assert.deepEqual(ix?.args, {});
+  assert.deepEqual(ix?.accounts, [
+    { name: "authority", address: ALICE, writable: true, signer: true },
+    { name: "gauge", address: ALICE_GAUGE, writable: true, signer: false },
+    { name: "packed_gauge", address: ALICE_PACKED_GAUGE, writable: true, signer: false },
+    { name: "system_program", address: SYSTEM, writable: false, signer: false },
+  ]);
+  const create = { depth: 2, program: SYSTEM, programName: "System Program", instruction: "CreateAccount" };
+  assert.deepEqual(ix?.inner, [create, create]);
+});
+
+test("account-gauge: zero-copy repr(C) Gauge decodes the values the program wrote, size equals space", () => {
+  const { value, data } = accountData(gaugeFixture);
+  // Real validator data: space 112 = 8 + 104, the SBF layout with u128 aligned to 8 (7 padding bytes after
+  // kind). With a 16-byte u128 alignment the struct would be 112 and the account 120.
+  assert.equal(value.space, 112);
+  assert.equal(data.length, 112);
+  assert.equal(accountSpace(idl, "Gauge").total, 112);
+  const layout = zeroCopyLayout(idl, "Gauge");
+  assert.equal(layout.size, 104);
+  assert.equal(layout.align, 8);
+  assert.deepEqual(layout.warnings, []);
+  assert.deepEqual(
+    layout.fields.map((f) => [f.path, f.offset, f.size]),
+    [
+      ["kind", 0, 1],
+      ["big", 8, 16],
+      ["flags", 24, 2],
+      ["total", 32, 8],
+      ["owner", 40, 32],
+      ["samples", 72, 20],
+      ["last", 96, 8],
+    ],
+  );
+  const decoded = decodeAccountData(idl, data);
+  assert.ok(decoded);
+  assert.equal(decoded.account, "Gauge");
+  assert.deepEqual(decoded.warnings, []);
+  assert.equal(decoded.extraBytes, 0);
+  assert.deepEqual(decoded.value, {
+    kind: 7,
+    big: ((1n << 100n) + 3n).toString(),
+    flags: 258,
+    total: "123456789",
+    owner: ALICE,
+    samples: [1, 2, 3, 4, 5],
+    last: "-42",
+  });
+});
+
+test("account-packed-gauge: zero-copy repr(C, packed) PackedGauge decodes, size equals space", () => {
+  const { value, data } = accountData(packedGaugeFixture);
+  assert.equal(value.space, 49);
+  assert.equal(data.length, 49);
+  assert.equal(accountSpace(idl, "PackedGauge").total, 49);
+  const layout = zeroCopyLayout(idl, "PackedGauge");
+  assert.equal(layout.size, 41);
+  assert.equal(layout.packed, true);
+  assert.equal(layout.padding, 0);
+  assert.deepEqual(layout.fields.map((f) => [f.path, f.offset]), [["kind", 0], ["total", 1], ["owner", 9]]);
+  const decoded = decodeAccountData(idl, data);
+  assert.ok(decoded);
+  assert.equal(decoded.account, "PackedGauge");
+  assert.deepEqual(decoded.warnings, []);
+  assert.equal(decoded.extraBytes, 0);
+  assert.deepEqual(decoded.value, { kind: 9, total: "42", owner: ALICE });
+});
+
+test("account-note: Borsh Note decodes with text \"hello\"", () => {
+  const { value, data } = accountData(noteFixture);
+  assert.equal(value.space, 76);
+  // 8 + counter (32) + text (4 + max_len 32): the IDL alone cannot know max_len, so total is null.
+  const space = accountSpace(idl, "Note");
+  assert.equal(space.fixed, 44);
+  assert.equal(space.total, null);
+  assert.deepEqual(space.dynamicFields.map((f) => f.path), ["text"]);
+  const decoded = decodeAccountData(idl, data);
+  assert.ok(decoded);
+  assert.equal(decoded.account, "Note");
+  assert.deepEqual(decoded.warnings, []);
+  assert.deepEqual(decoded.value, { counter: ALICE_COUNTER, text: "hello" });
+  assert.equal(decoded.extraBytes, 76 - 44 - "hello".length);
+});
+
+test("pda_from_idl: note of create_note reads counter.authority from a fake RPC serving the recorded counter", async () => {
+  const ctx: ToolContext = { cwd: workspace, env: { SOLANA_DX_RPC_URL: rpcUrl } };
+  const r: ToolResult = await pdaFromIdlTool.handler(
+    { program: "counter", instruction: "create_note", account: "note", accounts: { counter: ALICE_COUNTER }, workspace },
+    ctx,
+  );
+  assert.notEqual(r.isError, true);
+  const s = r.structuredContent as Record<string, unknown>;
+  assert.equal(s["address"], ALICE_NOTE);
+  assert.equal(s["program"], COUNTER);
+  assert.equal(s["account"], "note");
+  assert.equal(s["bump"], findProgramAddress([new TextEncoder().encode("note"), base58Decode(ALICE)], base58Decode(COUNTER)).bump);
 });
 
 test("formatExplanation renders every recorded transaction without throwing", () => {

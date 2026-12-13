@@ -4,7 +4,8 @@
 //
 // Input:  the counter IDL on stdin (instruction and account discriminators come from it).
 // Env:    RPC_URL (validator JSON-RPC), OUT_DIR (mounted output folder).
-// Output: one JSON file per case in OUT_DIR, plus account-counter.json. A summary goes to stderr.
+// Output: one JSON file per case in OUT_DIR, plus account-counter.json, account-note.json,
+//         account-gauge.json and account-packed-gauge.json. A summary goes to stderr.
 //
 // Keypairs are generated in memory and never written anywhere. Instruction data is built by hand
 // (8-byte discriminator from the IDL + Borsh arguments); no Anchor client is used.
@@ -132,13 +133,17 @@ const signerMeta = (signer, writable) => ({
 const writableMeta = (addr) => ({ address: addr, role: AccountRole.WRITABLE });
 const readonlyMeta = (addr) => ({ address: addr, role: AccountRole.READONLY });
 
-async function counterPda(authority) {
-  const [pda] = await getProgramDerivedAddress({
-    programAddress: PROGRAM_ID,
-    seeds: [utf8("counter"), addressEncoder.encode(authority)],
-  });
-  return pda;
+async function pda(...seeds) {
+  const [address_] = await getProgramDerivedAddress({ programAddress: PROGRAM_ID, seeds });
+  return address_;
 }
+const counterPda = (authority) => pda(utf8("counter"), addressEncoder.encode(authority));
+// create_note seeds with the `authority` field stored in the counter account.
+const notePda = (counterAuthority) => pda(utf8("note"), addressEncoder.encode(counterAuthority));
+const gaugePda = (authority) => pda(utf8("gauge"), addressEncoder.encode(authority));
+const packedGaugePda = (authority) => pda(utf8("packed"), addressEncoder.encode(authority));
+// `#[event_cpi]` appends `event_authority` (PDA of "__event_authority") and `program` (this program).
+const EVENT_AUTHORITY = await pda(utf8("__event_authority"));
 
 const ix = {
   initialize: (authority, counter, name) => ({
@@ -165,6 +170,21 @@ const ix = {
     programAddress: PROGRAM_ID,
     accounts: [signerMeta(authority, true), writableMeta(counter), readonlyMeta(SYSTEM_PROGRAM)],
     data: concat(discriminator("transfer_lamports"), u64(amount)),
+  }),
+  incrementCpiEvent: (authority, counter, amount) => ({
+    programAddress: PROGRAM_ID,
+    accounts: [signerMeta(authority, false), writableMeta(counter), readonlyMeta(EVENT_AUTHORITY), readonlyMeta(PROGRAM_ID)],
+    data: concat(discriminator("increment_cpi_event"), u64(amount)),
+  }),
+  createNote: (payer, counter, note, text) => ({
+    programAddress: PROGRAM_ID,
+    accounts: [signerMeta(payer, true), readonlyMeta(counter), writableMeta(note), readonlyMeta(SYSTEM_PROGRAM)],
+    data: concat(discriminator("create_note"), borshString(text)),
+  }),
+  initGauges: (authority, gauge, packedGauge) => ({
+    programAddress: PROGRAM_ID,
+    accounts: [signerMeta(authority, true), writableMeta(gauge), writableMeta(packedGauge), readonlyMeta(SYSTEM_PROGRAM)],
+    data: discriminator("init_gauges"),
   }),
   // Compute Budget: SetComputeUnitLimit = tag 2, u32 units.
   setComputeUnitLimit: (units) => ({ programAddress: COMPUTE_BUDGET, accounts: [], data: concat(u8(2), u32(units)) }),
@@ -314,11 +334,33 @@ await record(
   false,
 );
 
-// Counter account after all cases.
-const account = await rpc("getAccountInfo", [aliceCounter, { encoding: "base64", commitment: "confirmed" }]);
-writeFileSync(
-  path.join(OUT_DIR, "account-counter.json"),
-  `${JSON.stringify({ _recorded: { agave, anchor: ANCHOR_VERSION, case: "account-counter", address: aliceCounter }, account }, null, 2)}\n`,
-);
-log(`account-counter.json: ${aliceCounter}`);
+async function recordAccount(name, addr) {
+  const account = await rpc("getAccountInfo", [addr, { encoding: "base64", commitment: "confirmed" }]);
+  if (!account?.value) throw new Error(`${name}: account ${addr} not found`);
+  writeFileSync(
+    path.join(OUT_DIR, `${name}.json`),
+    `${JSON.stringify({ _recorded: { agave, anchor: ANCHOR_VERSION, case: name, address: addr }, account }, null, 2)}\n`,
+  );
+  log(`${name}.json: ${addr} space=${account.value.space}`);
+}
+
+// Counter account after cases 1-11 (count 12), taken before case 12 increments it again.
+await recordAccount("account-counter", aliceCounter);
+
+// 12. increment_cpi_event(3): the event is emitted through a self-CPI (inner instruction signed by
+// the event authority PDA) instead of a "Program data:" log line.
+await record(12, "increment-cpi-event", await send(alice, [ix.incrementCpiEvent(alice, aliceCounter, 3)]), false);
+
+// 13. create_note("hello"): the note PDA is seeded by alice's counter.authority (an account field).
+const aliceNote = await notePda(alice.address);
+await record(13, "create-note", await send(alice, [ix.createNote(alice, aliceCounter, aliceNote, "hello")]), false);
+
+// 14. init_gauges(): creates the zero-copy accounts (C layout with padding, and packed).
+const aliceGauge = await gaugePda(alice.address);
+const alicePackedGauge = await packedGaugePda(alice.address);
+await record(14, "init-gauges", await send(alice, [ix.initGauges(alice, aliceGauge, alicePackedGauge)]), false);
+
+await recordAccount("account-note", aliceNote);
+await recordAccount("account-gauge", aliceGauge);
+await recordAccount("account-packed-gauge", alicePackedGauge);
 log(JSON.stringify(summary));

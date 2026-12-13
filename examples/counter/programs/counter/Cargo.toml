@@ -21,7 +21,8 @@ custom-heap = []
 custom-panic = []
 
 [dependencies]
-anchor-lang = "=1.0.2"
+# event-cpi: `#[event_cpi]` and `emit_cpi!` (self-CPI events).
+anchor-lang = { version = "=1.0.2", features = ["event-cpi"] }
 # anchor-lang 1.0.2 asks for ^1.0.2 of its macro crates; newer 1.x macros emit code that 1.0.2 lacks.
 # Pinning them keeps the whole framework on the version the CLI image ships.
 anchor-attribute-access-control = "=1.0.2"

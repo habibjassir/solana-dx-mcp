@@ -37,6 +37,65 @@
       ]
     },
     {
+      "name": "create_note",
+      "docs": [
+        "Creates the `note` PDA, seeded by the `authority` field stored in the",
+        "counter account (not by a signer key)."
+      ],
+      "discriminator": [
+        103,
+        2,
+        208,
+        242,
+        86,
+        156,
+        151,
+        107
+      ],
+      "accounts": [
+        {
+          "name": "payer",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "counter"
+        },
+        {
+          "name": "note",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  110,
+                  111,
+                  116,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "counter.authority",
+                "account": "Counter"
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "text",
+          "type": "string"
+        }
+      ]
+    },
+    {
       "name": "increment",
       "docs": [
         "Adds `amount` to the counter. Fails with `Overflow` (6000) on u64 overflow."
@@ -90,6 +149,141 @@
           "type": "u64"
         }
       ]
+    },
+    {
+      "name": "increment_cpi_event",
+      "docs": [
+        "Same as `increment`, but emits `CounterIncremented` through a self-CPI",
+        "(`emit_cpi!`), so the event lands in the inner instructions."
+      ],
+      "discriminator": [
+        245,
+        67,
+        175,
+        83,
+        38,
+        53,
+        152,
+        177
+      ],
+      "accounts": [
+        {
+          "name": "authority",
+          "signer": true,
+          "relations": [
+            "counter"
+          ]
+        },
+        {
+          "name": "counter",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  117,
+                  110,
+                  116,
+                  101,
+                  114
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "authority"
+              }
+            ]
+          }
+        },
+        {
+          "name": "event_authority"
+        },
+        {
+          "name": "program"
+        }
+      ],
+      "args": [
+        {
+          "name": "amount",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "init_gauges",
+      "docs": [
+        "Creates and fills the two zero-copy accounts with fixed, non-zero values."
+      ],
+      "discriminator": [
+        2,
+        73,
+        184,
+        208,
+        177,
+        234,
+        121,
+        176
+      ],
+      "accounts": [
+        {
+          "name": "authority",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "gauge",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  103,
+                  97,
+                  117,
+                  103,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "authority"
+              }
+            ]
+          }
+        },
+        {
+          "name": "packed_gauge",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  97,
+                  99,
+                  107,
+                  101,
+                  100
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "authority"
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": []
     },
     {
       "name": "initialize",
@@ -278,6 +472,45 @@
         124,
         25
       ]
+    },
+    {
+      "name": "Gauge",
+      "discriminator": [
+        9,
+        19,
+        249,
+        189,
+        158,
+        171,
+        226,
+        205
+      ]
+    },
+    {
+      "name": "Note",
+      "discriminator": [
+        203,
+        75,
+        252,
+        196,
+        81,
+        210,
+        122,
+        126
+      ]
+    },
+    {
+      "name": "PackedGauge",
+      "discriminator": [
+        230,
+        204,
+        65,
+        237,
+        209,
+        58,
+        73,
+        207
+      ]
     }
   ],
   "events": [
@@ -350,6 +583,101 @@
           {
             "name": "count",
             "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Gauge",
+      "docs": [
+        "Zero-copy account with C layout and implicit padding between fields (the",
+        "field order is chosen so the compiler inserts padding). `zero_copy(unsafe)`",
+        "skips bytemuck's derive, which rejects padding; without an explicit",
+        "`#[repr]` it would default to `repr(Rust, packed)`."
+      ],
+      "serialization": "bytemuckunsafe",
+      "repr": {
+        "kind": "c"
+      },
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "kind",
+            "type": "u8"
+          },
+          {
+            "name": "big",
+            "type": "u128"
+          },
+          {
+            "name": "flags",
+            "type": "u16"
+          },
+          {
+            "name": "total",
+            "type": "u64"
+          },
+          {
+            "name": "owner",
+            "type": "pubkey"
+          },
+          {
+            "name": "samples",
+            "type": {
+              "array": [
+                "u32",
+                5
+              ]
+            }
+          },
+          {
+            "name": "last",
+            "type": "i64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Note",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "counter",
+            "type": "pubkey"
+          },
+          {
+            "name": "text",
+            "type": "string"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PackedGauge",
+      "docs": [
+        "Zero-copy account with C field order and no padding."
+      ],
+      "serialization": "bytemuckunsafe",
+      "repr": {
+        "kind": "c",
+        "packed": true
+      },
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "kind",
+            "type": "u8"
+          },
+          {
+            "name": "total",
+            "type": "u64"
+          },
+          {
+            "name": "owner",
+            "type": "pubkey"
           }
         ]
       }

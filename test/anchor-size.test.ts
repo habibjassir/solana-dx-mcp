@@ -54,13 +54,38 @@ test("Registry: Vec of a defined type is dynamic", async () => {
   assert.deepEqual(report.dynamicFields, [{ path: "items", type: "Vec<Item>" }]);
 });
 
-test("Oracle: zero-copy account gets a warning and no total", async () => {
+test("Oracle: zero-copy account is sized with its C layout", async () => {
   const idl = await loadIdl(path.join(idlDir, "counter.json"));
-  const report = accountSpace(idl, "Oracle");
-  assert.equal(report.total, null);
-  assert.equal(report.fixed, 8 + 8 + 4 + 4);
-  assert.equal(report.warnings.length, 1);
-  assert.match(report.warnings[0] ?? "", /zero-copy layout not supported yet/);
+  // 8 disc + u64 at 0 + i32 at 8 + [u8; 4] at 12 = 16 (align 8, no padding)
+  assert.deepEqual(accountSpace(idl, "Oracle"), {
+    account: "Oracle",
+    discriminator: 8,
+    fixed: 24,
+    total: 24,
+    dynamicFields: [],
+    warnings: [],
+  });
+});
+
+test("zero-copy account: alignment padding counts toward space", () => {
+  const idl = idlWith(
+    [struct("Pad", [{ name: "a", type: "u8" }, { name: "b", type: "u64" }, { name: "c", type: "u16" }], { serialization: "bytemuck", repr: { kind: "c" } })],
+    ["Pad"],
+  );
+  // a at 0, b at 8, c at 16, size rounded up to 24
+  const report = accountSpace(idl, "Pad");
+  assert.equal(report.fixed, 8 + 24);
+  assert.equal(report.total, 8 + 24);
+  assert.deepEqual(report.warnings, []);
+});
+
+test("zero-copy account: layout warnings are passed through and invalid fields throw", () => {
+  const noRepr = idlWith([struct("A", [{ name: "x", type: "u32" }], { serialization: "bytemuck" })], ["A"]);
+  const report = accountSpace(noRepr, "A");
+  assert.equal(report.total, 12);
+  assert.match(report.warnings[0] ?? "", /no repr/);
+  const bad = idlWith([struct("B", [{ name: "s", type: "string" }], { serialization: "bytemuckunsafe", repr: { kind: "c" } })], ["B"]);
+  assert.throws(() => accountSpace(bad, "B"), /Field s has type String, which is not valid in a zero-copy account/);
 });
 
 test("legacy Vault: enum with tuple/struct variants and Vec<Pubkey>", async () => {

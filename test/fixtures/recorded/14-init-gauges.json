@@ -1,0 +1,111 @@
+{
+  "_recorded": {
+    "agave": "4.5.0",
+    "anchor": "1.0.2",
+    "case": "init-gauges"
+  },
+  "transaction": {
+    "blockTime": 1797195736,
+    "meta": {
+      "computeUnitsConsumed": 11648,
+      "costUnits": 13326,
+      "err": null,
+      "fee": 5000,
+      "innerInstructions": [
+        {
+          "index": 0,
+          "instructions": [
+            {
+              "accounts": [
+                0,
+                1
+              ],
+              "data": "1111123JTKKSPS3AvjJWg28bND91YA7g517sKGAn1iNnqC4toq1GZjWQqMM6k4ELjhqMkS",
+              "programIdIndex": 3,
+              "stackHeight": 2
+            },
+            {
+              "accounts": [
+                0,
+                2
+              ],
+              "data": "11112npZeiggj74jpdjnyaoXKRFNRbLp3Ja4uaHcoKeQUcBFLM1zpoymeXs1DErGaTAtYE",
+              "programIdIndex": 3,
+              "stackHeight": 2
+            }
+          ]
+        }
+      ],
+      "loadedAddresses": {
+        "readonly": [],
+        "writable": []
+      },
+      "logMessages": [
+        "Program Fg6PaFpoGXkYsidMpWTK6W2BeZ7FEfcYkg476zPFsLnS invoke [1]",
+        "Program log: Instruction: InitGauges",
+        "Program 11111111111111111111111111111111 invoke [2]",
+        "Program 11111111111111111111111111111111 success",
+        "Program 11111111111111111111111111111111 invoke [2]",
+        "Program 11111111111111111111111111111111 success",
+        "Program Fg6PaFpoGXkYsidMpWTK6W2BeZ7FEfcYkg476zPFsLnS consumed 11648 of 200000 compute units",
+        "Program Fg6PaFpoGXkYsidMpWTK6W2BeZ7FEfcYkg476zPFsLnS success"
+      ],
+      "postBalances": [
+        9992389359,
+        1670400,
+        1231920,
+        1,
+        1141440
+      ],
+      "postTokenBalances": [],
+      "preBalances": [
+        9995296679,
+        0,
+        0,
+        1,
+        1141440
+      ],
+      "preTokenBalances": [],
+      "rewards": [],
+      "status": {
+        "Ok": null
+      }
+    },
+    "slot": 89,
+    "transaction": {
+      "message": {
+        "accountKeys": [
+          "6kYZhxdntQ2aMyMriD9gGe4NZhQEc1f8FM3ZwfCPoWGi",
+          "47m2ATByovANhAhegYcWQF2G3h1TvJtXDXBf91mdeWRx",
+          "7BM7Qd8SVF2ZN2vX3r7ApKpn5LtRzxRYTYSEpmgqYedK",
+          "11111111111111111111111111111111",
+          "Fg6PaFpoGXkYsidMpWTK6W2BeZ7FEfcYkg476zPFsLnS"
+        ],
+        "header": {
+          "numReadonlySignedAccounts": 0,
+          "numReadonlyUnsignedAccounts": 2,
+          "numRequiredSignatures": 1
+        },
+        "instructions": [
+          {
+            "accounts": [
+              0,
+              1,
+              2,
+              3
+            ],
+            "data": "PCP93FsqP5",
+            "programIdIndex": 4,
+            "stackHeight": 1
+          }
+        ],
+        "recentBlockhash": "47BeNYPSV2kBqY8aHKM1quC8yqkCReSgiVpydKTcVk7c"
+      },
+      "signatures": [
+        "2JztD4po16rtZQ7yy6xDBSHh6DZeepyNnZR5jqPJS8zHDq41zGbKVYUQHpekEvXoqeNUHP9jfvxaMm9kzW7q7tnv"
+      ]
+    },
+    "transactionIndex": 0,
+    "version": "legacy"
+  }
+}
