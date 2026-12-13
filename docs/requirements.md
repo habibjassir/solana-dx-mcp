@@ -20,4 +20,4 @@ Each requirement links to its issue (scope and acceptance criteria) and to the p
 | RF-014 | Decode `emit_cpi!` events | [#22](https://github.com/habibjassir/solana-dx-mcp/issues/22) | [#25](https://github.com/habibjassir/solana-dx-mcp/pull/25) |
 | RF-015 | PDA seeds read from on-chain account data | [#23](https://github.com/habibjassir/solana-dx-mcp/issues/23) | [#25](https://github.com/habibjassir/solana-dx-mcp/pull/25) |
 | RF-016 | Zero-copy account decoding and sizing | [#24](https://github.com/habibjassir/solana-dx-mcp/issues/24) | [#25](https://github.com/habibjassir/solana-dx-mcp/pull/25) |
-| RF-017 | User guide | [#26](https://github.com/habibjassir/solana-dx-mcp/issues/26) | |
+| RF-017 | User guide | [#26](https://github.com/habibjassir/solana-dx-mcp/issues/26) | [#27](https://github.com/habibjassir/solana-dx-mcp/pull/27) |
