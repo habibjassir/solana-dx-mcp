@@ -11,9 +11,9 @@ Each requirement links to its issue (scope and acceptance criteria) and to the p
 | RF-005 | Derive PDAs from IDL seed definitions | [#6](https://github.com/habibjassir/solana-dx-mcp/issues/6) | [#15](https://github.com/habibjassir/solana-dx-mcp/pull/15) |
 | RF-006 | Rent-exempt minimum from a size or an IDL account type | [#7](https://github.com/habibjassir/solana-dx-mcp/issues/7) | [#15](https://github.com/habibjassir/solana-dx-mcp/pull/15) |
 | RF-007 | CLI with `--json` output and guided mode | [#8](https://github.com/habibjassir/solana-dx-mcp/issues/8) | [#15](https://github.com/habibjassir/solana-dx-mcp/pull/15) |
-| RF-008 | Decode accounts from a local validator | [#9](https://github.com/habibjassir/solana-dx-mcp/issues/9) | |
-| RF-009 | Decode failed transactions | [#10](https://github.com/habibjassir/solana-dx-mcp/issues/10) | |
-| RF-010 | Inspect compute units | [#11](https://github.com/habibjassir/solana-dx-mcp/issues/11) | |
-| RF-011 | Local validator via Docker | [#12](https://github.com/habibjassir/solana-dx-mcp/issues/12) | |
+| RF-008 | Decode accounts from a local validator | [#9](https://github.com/habibjassir/solana-dx-mcp/issues/9) | [#20](https://github.com/habibjassir/solana-dx-mcp/pull/20) |
+| RF-009 | Decode failed transactions | [#10](https://github.com/habibjassir/solana-dx-mcp/issues/10) | [#20](https://github.com/habibjassir/solana-dx-mcp/pull/20) |
+| RF-010 | Inspect compute units | [#11](https://github.com/habibjassir/solana-dx-mcp/issues/11) | [#20](https://github.com/habibjassir/solana-dx-mcp/pull/20) |
+| RF-011 | Local validator via Docker | [#12](https://github.com/habibjassir/solana-dx-mcp/issues/12) | [#20](https://github.com/habibjassir/solana-dx-mcp/pull/20) |
 | RF-012 | Local web UI | [#13](https://github.com/habibjassir/solana-dx-mcp/issues/13) | |
-| RF-013 | Real rent from the local validator | [#17](https://github.com/habibjassir/solana-dx-mcp/issues/17) | |
+| RF-013 | Real rent from the local validator | [#17](https://github.com/habibjassir/solana-dx-mcp/issues/17) | [#20](https://github.com/habibjassir/solana-dx-mcp/pull/20) |
