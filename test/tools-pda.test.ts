@@ -457,6 +457,7 @@ function counterData(owner: string, count: bigint): Uint8Array {
 async function withRpc(
   accounts: Record<string, Uint8Array>,
   run: (url: string, calls: () => number) => Promise<void>,
+  options: { owner?: string; hang?: boolean } = {},
 ): Promise<void> {
   let calls = 0;
   const server: Server = createServer((req, res) => {
@@ -464,9 +465,10 @@ async function withRpc(
     req.on("data", (d: Buffer) => chunks.push(d));
     req.on("end", () => {
       calls++;
+      if (options.hang) return; // accept the request and never answer
       const body = JSON.parse(Buffer.concat(chunks).toString("utf8")) as { id: number; params: [string] };
       const data = accounts[body.params[0]];
-      const value = data === undefined ? null : { lamports: 1, owner: COUNTER_ID, data: [Buffer.from(data).toString("base64"), "base64"], executable: false };
+      const value = data === undefined ? null : { lamports: 1, owner: options.owner ?? COUNTER_ID, data: [Buffer.from(data).toString("base64"), "base64"], executable: false };
       res.setHeader("content-type", "application/json");
       res.end(JSON.stringify({ jsonrpc: "2.0", id: body.id, result: { context: { slot: 1 }, value } }));
     });
@@ -477,6 +479,7 @@ async function withRpc(
     assert.ok(addr && typeof addr === "object");
     await run(`http://127.0.0.1:${addr.port}`, () => calls);
   } finally {
+    server.closeAllConnections();
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }
 }
@@ -556,6 +559,48 @@ test("pda_from_idl: a user value for the full seed path wins without any RPC cal
       assert.equal((s["seeds"] as { source?: string }[])[0]?.source, undefined);
       assert.equal(calls(), 0);
     });
+  } finally {
+    ws.cleanup();
+  }
+});
+
+test("pda_from_idl: an account owned by another program is not decoded", async () => {
+  const ws = withWorkspace(onchainIdl);
+  try {
+    await withRpc(
+      { [counterAddress]: counterData(OTHER, 5n) },
+      async (url) => {
+        await assert.rejects(
+          pdaFromIdlTool.handler(ownedInput, { cwd: ws.ctx.cwd, env: { SOLANA_DX_RPC_URL: url } }),
+          (e: unknown) => {
+            assert.ok(e instanceof ToolInputError);
+            assert.match(e.message, new RegExp(`is not owned by ${COUNTER_ID}`));
+            return true;
+          },
+        );
+      },
+      { owner: OTHER },
+    );
+  } finally {
+    ws.cleanup();
+  }
+});
+
+test("pda_from_idl: a validator that never answers becomes a missing input with a timeout reason", { timeout: 10_000 }, async () => {
+  const ws = withWorkspace(onchainIdl);
+  try {
+    await withRpc(
+      {},
+      async (url) => {
+        const started = Date.now();
+        await assert.rejects(
+          pdaFromIdlTool.handler(ownedInput, { cwd: ws.ctx.cwd, env: { SOLANA_DX_RPC_URL: url } }),
+          /could not read "counter" from the validator: .*(timed out|timeout|abort)/i,
+        );
+        assert.ok(Date.now() - started < 3000);
+      },
+      { hang: true },
+    );
   } finally {
     ws.cleanup();
   }

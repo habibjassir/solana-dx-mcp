@@ -5,6 +5,7 @@ import path from "node:path";
 import { normalizeIdl } from "../src/anchor/idl.ts";
 import type { RpcTransaction } from "../src/rpc/types.ts";
 import { base58Decode, base58Encode } from "../src/solana/base58.ts";
+import { findProgramAddress } from "../src/solana/pda.ts";
 import { createHash } from "node:crypto";
 import { EVENT_IX_TAG_LE, explainTransaction, MAX_LOG_LINES } from "../src/solana/tx-explain.ts";
 import type { TxProgramInfo } from "../src/solana/tx-explain.ts";
@@ -265,16 +266,19 @@ test("EVENT_IX_TAG_LE is sha256(\"anchor:event\")[..8] read as a big-endian u64 
   assert.equal(Buffer.from(EVENT_IX_TAG_LE).readBigUInt64LE(0), 0x1d9acb512ea545e4n);
 });
 
-function cpiTx(innerData: Uint8Array | string, innerProgram: string = COUNTER): RpcTransaction {
+const EVENT_AUTHORITY = base58Encode(findProgramAddress([new TextEncoder().encode("__event_authority")], base58Decode(COUNTER)).address);
+
+function cpiTx(innerData: Uint8Array | string, innerProgram: string = COUNTER, firstAccount: string = EVENT_AUTHORITY): RpcTransaction {
   const tx = load("anchor-has-one-failed") as unknown as {
     transaction: { message: { accountKeys: string[] } };
     meta: Record<string, unknown>;
   };
   const keys = tx.transaction.message.accountKeys;
   const idx = keys.includes(innerProgram) ? keys.indexOf(innerProgram) : keys.push(innerProgram) - 1;
+  const accIdx = keys.includes(firstAccount) ? keys.indexOf(firstAccount) : keys.push(firstAccount) - 1;
   tx.meta["err"] = null;
   tx.meta["innerInstructions"] = [
-    { index: 0, instructions: [{ programIdIndex: idx, accounts: [], data: typeof innerData === "string" ? innerData : base58Encode(innerData), stackHeight: 2 }] },
+    { index: 0, instructions: [{ programIdIndex: idx, accounts: [accIdx], data: typeof innerData === "string" ? innerData : base58Encode(innerData), stackHeight: 2 }] },
   ];
   return tx as unknown as RpcTransaction;
 }
@@ -321,4 +325,23 @@ test("the event tag on a program without an IDL is ignored", () => {
 test("log events carry no source (only cpi events are marked)", () => {
   const x = explainTransaction(load("anchor-success-cpi-event"), programs);
   assert.equal(x.events[0]?.source, undefined);
+});
+
+test("event-like data with a wrong event authority, or invoked by another program, is not an event", () => {
+  const wrongAuthority = explainTransaction(cpiTx(eventBytes(), COUNTER, OTHER), programs);
+  assert.deepEqual(wrongAuthority.events, []);
+  assert.ok(wrongAuthority.warnings.some((w) => /unverified event-like data from counter/.test(w)));
+
+  // Another top-level program CPIs into COUNTER with the tag and the right authority account: forged.
+  const forged = cpiTx(eventBytes()) as unknown as { transaction: { message: { accountKeys: string[]; instructions: { programIdIndex: number }[] } } };
+  forged.transaction.message.instructions[0]!.programIdIndex = forged.transaction.message.accountKeys.indexOf(AUTHORITY);
+  const x = explainTransaction(forged as unknown as RpcTransaction, programs);
+  assert.deepEqual(x.events, []);
+  assert.ok(x.warnings.some((w) => /unverified event-like data from counter/.test(w)));
+});
+
+test("cpi events are ordered by instruction index with log events", () => {
+  const tx = cpiTx(eventBytes()) as unknown as { meta: { innerInstructions: { index: number }[] } };
+  const x = explainTransaction(tx as unknown as RpcTransaction, programs);
+  assert.deepEqual(x.events.map((e) => e.source), ["cpi"]);
 });

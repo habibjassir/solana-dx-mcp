@@ -13,7 +13,8 @@ import type { DecodedValue } from "../anchor/decoded-types.ts";
 import { flattenAccounts } from "../anchor/idl.ts";
 import type { Idl } from "../anchor/idl-types.ts";
 import type { RpcCompiledInstruction, RpcTransaction } from "../rpc/types.ts";
-import { base58Decode } from "./base58.ts";
+import { base58Decode, base58Encode } from "./base58.ts";
+import { findProgramAddress } from "./pda.ts";
 import type { AnchorErrorLog, InvocationFrame } from "./log-types.ts";
 import { computeUnitsByInstruction, parseLogs } from "./logs.ts";
 import {
@@ -99,6 +100,7 @@ export interface TxExplanation {
   error?: TxExplanationError;
   computeUnits: TxComputeUnits;
   instructions: TxInstruction[];
+  /** Ordered by top-level instruction index; within one instruction, "Program data:" log events come first, then emit_cpi! events. */
   events: TxEvent[];
   /** Full log, capped at MAX_LOG_LINES with a marker line when cut. */
   logs: string[];
@@ -337,6 +339,8 @@ function decodeCpiEvent(
   data: unknown,
   label: string,
   warnings: string[],
+  firstAccount: string | undefined,
+  parentProgram: string | undefined,
 ): { event?: TxEvent } | undefined {
   const info = programs.get(program);
   if (!info || typeof data !== "string" || data === "") return undefined;
@@ -347,6 +351,12 @@ function decodeCpiEvent(
     return undefined;
   }
   if (!hasEventTag(bytes)) return undefined;
+  // Anchor's emit_cpi! is a self-CPI whose first account is the program's event authority PDA; anything else is forgeable.
+  const authority = base58Encode(findProgramAddress([new TextEncoder().encode("__event_authority")], base58Decode(program)).address);
+  if (parentProgram !== program || firstAccount !== authority) {
+    warnings.push(`${label}: unverified event-like data from ${info.name}`);
+    return undefined;
+  }
   try {
     const decoded = decodeEventData(info.idl, bytes.slice(EVENT_IX_TAG_LE.length));
     if (decoded) return { event: { program, event: decoded.event, value: decoded.value, source: "cpi" } };
@@ -449,7 +459,7 @@ function explainUnchecked(tx: RpcTransaction, programs: ReadonlyMap<string, TxPr
     innerByIndex.set(idx, [...(innerByIndex.get(idx) ?? []), ...asArray<RpcCompiledInstruction>(entry["instructions"])]);
   }
 
-  const cpiEvents: TxEvent[] = [];
+  const cpiEvents: { index: number; event: TxEvent }[] = [];
   const instructions: TxInstruction[] = rawIxs.map((raw, index) => {
     const ix = isRecord(raw) ? raw : {};
     const label = `Instruction #${index}`;
@@ -469,13 +479,27 @@ function explainUnchecked(tx: RpcTransaction, programs: ReadonlyMap<string, TxPr
     else if (failingIndex !== undefined) result = index < failingIndex ? "success" : index === failingIndex ? "failed" : "not run";
     else result = topFrames[index]?.result ?? "unknown";
 
-    const inner: TxInnerInstruction[] = (innerByIndex.get(index) ?? []).map((rawInner, j) => {
+    const innerList = innerByIndex.get(index) ?? [];
+    const innerPrograms: string[] = [];
+    const innerHeights: number[] = [];
+    const inner: TxInnerInstruction[] = innerList.map((rawInner, j) => {
       const ii: Record<string, unknown> = isRecord(rawInner) ? (rawInner as unknown as Record<string, unknown>) : {};
-        const innerLabel = `${label} inner #${j}`;
+      const innerLabel = `${label} inner #${j}`;
       const innerProgram = keyAt(ii["programIdIndex"], innerLabel);
-      const cpiEvent = decodeCpiEvent(programs, innerProgram, ii["data"], innerLabel, warnings);
+      const height = nonNegInt(ii["stackHeight"]) ?? 2;
+      innerPrograms.push(innerProgram);
+      innerHeights.push(height);
+      // The invoking frame: the top-level program at height 2, else the closest earlier inner instruction one level up.
+      let parentProgram: string | undefined = height <= 2 ? program : undefined;
+      for (let k = j - 1; parentProgram === undefined && k >= 0; k--) {
+        if (innerHeights[k] === height - 1) parentProgram = innerPrograms[k];
+        else if ((innerHeights[k] ?? 0) < height - 1) break;
+      }
+      const firstIdx = nonNegInt(asArray<unknown>(ii["accounts"])[0]);
+      const firstAccount = firstIdx === undefined ? undefined : keys[firstIdx];
+      const cpiEvent = decodeCpiEvent(programs, innerProgram, ii["data"], innerLabel, warnings, firstAccount, parentProgram);
       if (cpiEvent) {
-        if (cpiEvent.event) cpiEvents.push(cpiEvent.event);
+        if (cpiEvent.event) cpiEvents.push({ index, event: cpiEvent.event });
         const evOut: TxInnerInstruction = { depth: nonNegInt(ii["stackHeight"]) ?? 2, program: innerProgram, instruction: "emit_cpi event" };
         const evName = programNameOf(programs, innerProgram);
         if (evName !== undefined) evOut.programName = evName;
@@ -568,32 +592,35 @@ function explainUnchecked(tx: RpcTransaction, programs: ReadonlyMap<string, TxPr
     }
   }
 
-  // Events: "Program data:" payloads of frames whose program has an IDL.
-  const events: TxEvent[] = [];
+  // Events: "Program data:" payloads of frames whose program has an IDL, then emit_cpi! events; sorted by instruction.
+  const tagged: { index: number; event: TxEvent }[] = [];
   let omittedEvents = 0;
-  walkFrames(parsed.frames, (frame) => {
-    const info = programs.get(frame.programId);
-    if (!info) return;
-    for (const chunk of frame.data) {
-      if (events.length >= MAX_EVENTS) {
-        omittedEvents++;
-        continue;
+  topFrames.forEach((top, index) => {
+    walkFrames([top], (frame) => {
+      const info = programs.get(frame.programId);
+      if (!info) return;
+      for (const chunk of frame.data) {
+        if (tagged.length >= MAX_EVENTS) {
+          omittedEvents++;
+          continue;
+        }
+        try {
+          const bytes = Uint8Array.from(Buffer.from(chunk, "base64"));
+          const decoded = decodeEventData(info.idl, bytes);
+          if (decoded) tagged.push({ index, event: { program: frame.programId, event: decoded.event, value: decoded.value } });
+          else warnings.push(`Program data from ${info.name} does not match any event in its IDL`);
+        } catch (err) {
+          warnings.push(`Cannot decode event data from ${info.name} (${err instanceof Error ? err.message : String(err)})`);
+        }
       }
-      try {
-        const bytes = Uint8Array.from(Buffer.from(chunk, "base64"));
-        const decoded = decodeEventData(info.idl, bytes);
-        if (decoded) events.push({ program: frame.programId, event: decoded.event, value: decoded.value });
-        else warnings.push(`Program data from ${info.name} does not match any event in its IDL`);
-      } catch (err) {
-        warnings.push(`Cannot decode event data from ${info.name} (${err instanceof Error ? err.message : String(err)})`);
-      }
-    }
+    });
   });
 
   for (const ev of cpiEvents) {
-    if (events.length >= MAX_EVENTS) omittedEvents++;
-    else events.push(ev);
+    if (tagged.length >= MAX_EVENTS) omittedEvents++;
+    else tagged.push(ev);
   }
+  const events: TxEvent[] = tagged.map((t, i) => ({ t, i })).sort((x, y) => x.t.index - y.t.index || x.i - y.i).map((x) => x.t.event);
 
   if (omittedEvents > 0) warnings.push(`${omittedEvents} more event payload(s) not decoded (limit ${MAX_EVENTS})`);
 

@@ -47,6 +47,8 @@ const SIZES: Record<string, number> = {
 
 const MAX_DEPTH = 64;
 const MAX_LAYOUT_FIELDS = 1000;
+/** Solana account data limit; no valid layout is larger. */
+const MAX_LAYOUT_SIZE = 10 * 1024 * 1024;
 
 const HEX = Array.from({ length: 256 }, (_, i) => i.toString(16).padStart(2, "0"));
 
@@ -118,8 +120,13 @@ class Layouts {
     if ("array" in type) {
       const [inner, len] = type.array;
       if (typeof len !== "number") this.invalid(path, type, "const generic array lengths are not supported");
+      if (!Number.isSafeInteger(len) || len < 0) this.invalid(path, type, `invalid array length ${len}`);
       const el = this.of(inner, `${path}[]`);
-      return { size: el.size * len, align: el.align, data: el.data * len };
+      const size = el.size * len;
+      if (!Number.isSafeInteger(size) || size > MAX_LAYOUT_SIZE) {
+        this.invalid(path, type, `its size exceeds the ${MAX_LAYOUT_SIZE}-byte account data limit`);
+      }
+      return { size, align: el.align, data: el.data * len };
     }
     if (type.defined.generics && type.defined.generics.length > 0) this.invalid(path, type, "generic types are not supported");
     return this.defined(type.defined.name, path);
@@ -127,7 +134,17 @@ class Layouts {
 
   defined(name: string, path: string): TypeLayout {
     const def = this.typeDef(name, path);
-    if (def.type.kind === "type") return this.of(def.type.alias, path);
+    if (def.type.kind === "type") {
+      if (this.stack.includes(name) || this.stack.length >= MAX_DEPTH) {
+        throw new Error(`Recursive type "${name}" at ${path || name}: ${[...this.stack, name].join(" -> ")}`);
+      }
+      this.stack.push(name);
+      try {
+        return this.of(def.type.alias, path);
+      } finally {
+        this.stack.pop();
+      }
+    }
     return this.struct(name, path);
   }
 
@@ -196,11 +213,14 @@ class Layouts {
   }
 
   /** Struct layout behind a field type (following aliases), or null for primitives and arrays. */
-  structOf(type: IdlType): StructLayout | null {
+  structOf(type: IdlType, depth = 0): StructLayout | null {
     if (typeof type === "string" || !("defined" in type)) return null;
     const def = this.types.get(type.defined.name);
     if (!def) return null;
-    if (def.type.kind === "type") return this.structOf(def.type.alias);
+    if (def.type.kind === "type") {
+      if (depth >= MAX_DEPTH) throw new Error(`Recursive type "${def.name}": alias chain too deep`);
+      return this.structOf(def.type.alias, depth + 1);
+    }
     if (def.type.kind !== "struct") return null;
     return this.structs.get(def.name) ?? null;
   }
@@ -245,7 +265,7 @@ class ZeroCopyReader {
     return false;
   }
 
-  read(type: IdlType, offset: number, path: string): DecodedValue {
+  read(type: IdlType, offset: number, path: string, depth = 0): DecodedValue {
     if (typeof type === "string") return this.primitive(type, offset, path);
     if ("array" in type) {
       const [inner, len] = type.array;
@@ -259,14 +279,11 @@ class ZeroCopyReader {
       }
       const el = this.layouts.of(inner, `${path}[]`);
       const out: DecodedValue[] = [];
-      let omitted = 0;
-      for (let i = 0; i < n; i++) {
-        if (out.length < MAX_SHOWN_ELEMENTS && this.kept < MAX_KEPT_ELEMENTS) {
-          out.push(this.read(inner, offset + i * el.size, `${path}[${i}]`));
-          this.kept++;
-        } else {
-          omitted++;
-        }
+      const count = Math.max(0, Math.min(n, MAX_SHOWN_ELEMENTS, MAX_KEPT_ELEMENTS - this.kept));
+      const omitted = n - count;
+      for (let i = 0; i < count; i++) {
+        out.push(this.read(inner, offset + i * el.size, `${path}[${i}]`, depth));
+        this.kept++;
       }
       if (omitted > 0) {
         this.truncated = true;
@@ -276,7 +293,10 @@ class ZeroCopyReader {
     }
     if (!("defined" in type)) return null;
     const def = this.layouts.typeDef(type.defined.name, path);
-    if (def.type.kind === "type") return this.read(def.type.alias, offset, path);
+    if (def.type.kind === "type") {
+      if (depth >= MAX_DEPTH) throw new Error(`Recursive type "${def.name}" at ${path || def.name}: alias chain too deep`);
+      return this.read(def.type.alias, offset, path, depth + 1);
+    }
     return this.struct(this.layouts.struct(def.name, path), offset, path);
   }
 

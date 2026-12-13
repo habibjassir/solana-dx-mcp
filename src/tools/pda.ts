@@ -420,6 +420,9 @@ class IdlPdaResolver {
       const client = await this.rpc;
       const { value } = await rpcCall(() => getAccountInfo(client, address));
       if (value === null) return { ok: false, reason: `account ${address} does not exist on the validator` };
+      if (this.defaultProgram !== undefined && value.owner !== this.defaultProgram) {
+        return { ok: false, reason: `account ${address} is not owned by ${this.defaultProgram} (owner: ${value.owner})` };
+      }
       const data = Uint8Array.from(Buffer.from(value.data[0], "base64"));
       const decoded = decodeAccountData(this.idl, data);
       if (!decoded) return { ok: false, reason: `account ${address} does not match any account type in the IDL` };

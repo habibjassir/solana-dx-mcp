@@ -360,3 +360,39 @@ test("Oracle fixture: layout and decode", async () => {
     warnings: [],
   });
 });
+
+test("hostile array lengths return quickly or are rejected", () => {
+  const huge = idlWith([struct("H", [f("a", { array: ["u64", 1e15] })])]);
+  const t0 = Date.now();
+  assert.throws(() => zeroCopyLayout(huge, "H"), /H|a|limit/);
+  assert.throws(() => decodeZeroCopy(huge, "H", new Uint8Array(16)), /account data limit/);
+  const nested = idlWith([struct("N", [f("a", { array: [{ array: ["u64", 1e9] }, 1e9] })])]);
+  assert.throws(() => decodeZeroCopy(nested, "N", new Uint8Array(16)), /account data limit/);
+  assert.ok(Date.now() - t0 < 200);
+});
+
+test("size overflow names the field", () => {
+  const idl = idlWith([struct("S", [f("big", { array: ["u8", 11 * 1024 * 1024] })])]);
+  assert.throws(() => zeroCopyLayout(idl, "S"), /Field big .*account data limit/);
+  const inf = idlWith([struct("S", [f("big", { array: [{ array: ["u64", 1e300] }, 1e300] })])]);
+  assert.throws(() => zeroCopyLayout(inf, "S"), /Field big/);
+});
+
+test("large valid array with short data stops reading and warns", () => {
+  const idl = idlWith([struct("A", [f("xs", { array: ["u64", 1000000] })])]);
+  const r = decodeZeroCopy(idl, "A", new Uint8Array(16));
+  const xs = (r.value as { xs: unknown[] }).xs;
+  assert.equal(xs[0], "0");
+  assert.equal(xs[2], null);
+  assert.ok(r.warnings.some((w) => w.includes("not read")));
+  assert.ok(r.warnings.includes(TRUNCATED_WARNING));
+});
+
+test("alias cycles are reported as recursive types", () => {
+  const a = { name: "A", type: { kind: "type", alias: { defined: { name: "A" } } } };
+  const wrap = struct("R", [f("x", { defined: { name: "A" } })]);
+  assert.throws(() => zeroCopyLayout(idlWith([a, wrap]), "R"), /Recursive type "A"/);
+  const arr = { name: "A", type: { kind: "type", alias: { array: [{ defined: { name: "A" } }, 2] } } };
+  assert.throws(() => zeroCopyLayout(idlWith([arr, wrap]), "R"), /Recursive type "A"/);
+  assert.throws(() => decodeZeroCopy(idlWith([arr, wrap]), "R", new Uint8Array(64)), /Recursive type "A"/);
+});
