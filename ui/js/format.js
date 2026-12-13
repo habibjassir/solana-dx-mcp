@@ -115,6 +115,15 @@ export function toHex(code) {
 }
 
 /**
+ * Error code as an identifier: plain digits, never grouped ("2006", "6000"); dash when invalid.
+ * @param {number | bigint | string | null | undefined} code
+ */
+export function formatCode(code) {
+  const big = toUnsigned(code);
+  return big === null ? NO_VALUE : big.toString();
+}
+
+/**
  * Share of the budget used, clamped to 0..1; null when it cannot be computed.
  * @param {number | null | undefined} consumed
  * @param {number | null | undefined} limit

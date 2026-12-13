@@ -3,6 +3,7 @@
 
 const TOKEN_KEY = "solana-dx-token";
 const TOKEN_HEADER = "x-solana-dx-token";
+const SESSION_EXPIRED = "Your session expired. Open the new address printed by solana-dx ui.";
 
 /**
  * @typedef {{ name: string, title: string, description: string, inputSchema: any }} ToolSummary
@@ -43,13 +44,21 @@ export function initAuth() {
 async function request(path, init = {}) {
   const headers = new Headers(init.headers);
   headers.set(TOKEN_HEADER, globalThis.sessionStorage.getItem(TOKEN_KEY) ?? "");
+  let res;
+  try {
+    res = await fetch(path, { ...init, headers });
+  } catch {
+    throw new ApiError("network", "Could not reach the local server.");
+  }
+  /** @type {any} */
   let body;
   try {
-    const res = await fetch(path, { ...init, headers });
     body = await res.json();
-  } catch (err) {
-    throw new ApiError("internal", err instanceof Error ? err.message : String(err));
+  } catch {
+    if (res.status === 401) throw new ApiError("unauthorized", SESSION_EXPIRED);
+    throw new ApiError("parse", "The server sent an unreadable response.");
   }
+  if (res.status === 401) throw new ApiError("unauthorized", SESSION_EXPIRED);
   if (!body || typeof body !== "object" || body.ok !== true) {
     const e = body && body.error ? body.error : {};
     throw new ApiError(String(e.code ?? "internal"), String(e.message ?? "Unexpected response"));

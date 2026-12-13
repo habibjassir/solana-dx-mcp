@@ -95,6 +95,10 @@ before(async () => {
   } catch {
     symlinkCreated = false; // e.g. Windows without symlink privilege
   }
+  // A directory junction needs no privilege on Windows; real-path containment must still hold.
+  await mkdir(path.join(dir, "outside-dir"));
+  await writeFile(path.join(dir, "outside-dir", "leak.js"), "export const leak = 1;");
+  await symlink(path.join(dir, "outside-dir"), path.join(uiDir, "linked"), "junction");
   const cwd = path.join(dir, "cwd");
   await mkdir(cwd);
   ctx = { cwd, env: { SOLANA_DX_RPC_URL: `http://127.0.0.1:${await closedPort()}` } };
@@ -185,6 +189,7 @@ describe("pure helpers", () => {
   test("static map: allowed extensions only, no symlinks", async () => {
     const map = await buildStaticMap(uiDir);
     assert.deepEqual([...map.keys()].sort(), ["/css/a.css", "/index.html", "/js/a.js"]);
+    assert.ok(![...map.keys()].some((k) => k.includes("leak")), "junction target must not be served");
     assert.equal((await buildStaticMap(path.join(dir, "missing"))).size, 0);
   });
 });
@@ -226,6 +231,7 @@ describe("static files", () => {
       assert.doesNotMatch(res.body, /outside secret|"version"/, p);
     }
     if (symlinkCreated) assert.equal((await fetch(`${base}/link.txt`)).status, 404);
+    assert.equal((await fetch(`${base}/linked/leak.js`)).status, 404);
   });
 
   test("non-GET static requests are 405", async () => {

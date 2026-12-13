@@ -3,12 +3,28 @@
 
 import { h, icon, mount } from "../dom.js";
 import { currentLocale } from "../i18n.js";
-import { formatCu, formatDateTime, formatInt, formatLamports, formatSol, isNearLimit, meterRatio, relativeTime, shortAddress, toHex } from "../format.js";
-import { addressEl, badge, callData, claim, copyButton, errorMessage, kvList, loadingEl, noticeEl, panel, routes, stat, table, valueTree } from "./explorer.js";
+import { formatCode, formatCu, formatInt, formatLamports, formatSol, isNearLimit, meterRatio, relativeTime, shortAddress, toHex } from "../format.js";
+import { addressEl, badge, callData, claim, copyButton, errorMessage, kvList, loadingEl, noticeEl, panel, routes, shortAddressEl, stat, table, valueTree } from "./explorer.js";
 
 /** @typedef {import("./explorer.js").ViewContext} ViewContext */
 
 const LOG_COLLAPSE_AFTER = 30;
+
+/**
+ * @param {number} blockTime unix seconds
+ * @param {string} locale
+ */
+function timeOnly(blockTime, locale) {
+  return new Intl.DateTimeFormat(locale, { timeStyle: "medium" }).format(new Date(blockTime * 1000));
+}
+
+/**
+ * @param {number} blockTime unix seconds
+ * @param {string} locale
+ */
+function dateOnly(blockTime, locale) {
+  return new Intl.DateTimeFormat(locale, { dateStyle: "medium" }).format(new Date(blockTime * 1000));
+}
 
 /**
  * @param {ViewContext} ctx
@@ -70,12 +86,11 @@ function programLabel(programName, program) {
  * @param {any} error
  */
 function errorCard(ctx, error) {
-  const locale = currentLocale();
   /** @type {[string, any][]} */
   const rows = [];
-  if (typeof error.instructionIndex === "number") rows.push([ctx.t("tx.error.instruction"), h("span", { class: "ix-index" }, `#${error.instructionIndex}`)]);
+  if (typeof error.instructionIndex === "number") rows.push([ctx.t("tx.error.instruction"), h("span", { class: "ix-index mono" }, `#${error.instructionIndex}`)]);
   if (error.program) rows.push([ctx.t("tx.error.program"), [programLabel(error.programName, error.program), " ", addressEl(ctx, error.program)]]);
-  if (typeof error.customCode === "number") rows.push([ctx.t("tx.error.code"), h("span", { class: "mono" }, `${formatInt(error.customCode, locale)} (${toHex(error.customCode)})`)]);
+  if (typeof error.customCode === "number") rows.push([ctx.t("tx.error.code"), h("span", { class: "mono" }, `${formatCode(error.customCode)} (${toHex(error.customCode)})`)]);
   if (error.name) rows.push([ctx.t("tx.error.name"), h("span", { class: "mono" }, error.name)]);
   if (error.message) rows.push([ctx.t("tx.error.message"), error.message]);
   if (error.source) rows.push([ctx.t("tx.error.source"), sourceLabel(ctx, error.source)]);
@@ -91,28 +106,33 @@ function errorCard(ctx, error) {
 }
 
 /**
- * Hairline compute-unit meter with its figures; null when the logs carried no compute data.
+ * Full-width compute-unit meter followed by its figures; null-safe when the logs carried no compute data.
  * @param {ViewContext} ctx
  * @param {{ consumed: number | null, limit: number | null } | undefined} cu
+ * @returns {any[]}
  */
 function cuBlock(ctx, cu) {
   const locale = currentLocale();
-  if (!cu || cu.consumed === null) return h("p", { class: "muted" }, ctx.t("tx.cu.none"));
+  if (!cu || cu.consumed === null) return [h("p", { class: "muted" }, ctx.t("tx.cu.none"))];
   const figures = cu.limit === null ? ctx.t("tx.cu.consumedOnly", { consumed: formatInt(cu.consumed, locale) }) : formatCu(cu.consumed, cu.limit, locale, ctx.t("tx.cu.figures"));
   const ratio = meterRatio(cu.consumed, cu.limit);
-  if (ratio === null) return h("p", null, h("span", { class: "mono" }, figures));
+  if (ratio === null) return [h("p", null, h("span", { class: "mono" }, figures))];
   const near = isNearLimit(cu.consumed, cu.limit);
   const percent = new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 1 }).format(ratio);
   const fill = h("div", { class: "meter__fill" });
   // CSSOM, not a style attribute: the page policy forbids inline styles.
   fill.style.setProperty("width", `${(ratio * 100).toFixed(2)}%`);
-  return h(
-    "div",
-    null,
+  return [
     h("div", { class: near ? "meter meter--near-limit" : "meter", role: "img", "aria-label": ctx.t("tx.cu.meterLabel", { figures, percent }) }, fill, h("div", { class: "meter__tick" })),
-    h("p", null, h("span", { class: "mono" }, figures), " ", h("span", { class: "muted mono" }, `(${percent})`)),
-    near ? h("p", { class: "notice" }, icon("alert"), " ", h("span", null, ctx.t("tx.cu.nearLimit"))) : null,
-  );
+    h(
+      "p",
+      { class: "ix-figures" },
+      h("span", { class: "mono" }, figures),
+      " ",
+      h("span", { class: "muted mono" }, `· ${percent}`),
+      near ? [" ", icon("alert"), " ", h("span", null, ctx.t("tx.cu.nearLimit"))] : null,
+    ),
+  ];
 }
 
 /**
@@ -133,9 +153,10 @@ function instructionRow(ctx, ix, cu) {
         ix.accounts.map((/** @type {any} */ a, /** @type {number} */ i) => [
           h("span", { class: "mono" }, String(i)),
           a.name ? h("span", { class: "mono" }, a.name) : h("span", { class: "muted" }, ctx.t("tx.ix.unnamed")),
-          addressEl(ctx, a.address, { link: true }),
+          shortAddressEl(ctx, a.address, { link: true }),
           [a.writable ? badge("neutral", ctx.t("common.writable")) : badge("neutral", ctx.t("common.readonly")), a.signer ? [" ", badge("neutral", ctx.t("common.signer"))] : null],
         ]),
+        { columns: ["cell--num", "", "cell--addr", ""] },
       ),
     );
   }
@@ -156,16 +177,13 @@ function instructionRow(ctx, ix, cu) {
     { class: failed ? "row row--failed" : "row" },
     h(
       "div",
-      null,
-      h("span", { class: "ix-index" }, `#${ix.index}`),
-      " ",
+      { class: "row__head" },
+      h("span", { class: "ix-index mono" }, `#${ix.index}`),
       programLabel(ix.programName, ix.program),
-      " ",
       h("span", { class: "mono" }, ix.instruction ?? ctx.t("tx.ix.unknown")),
-      " ",
       resultBadge(ctx, ix.result),
     ),
-    cuBlock(ctx, cu),
+    ...cuBlock(ctx, cu),
     details.length > 0 ? h("details", { open: failed }, h("summary", null, ctx.t("tx.ix.details")), details) : null,
   );
 }
@@ -220,10 +238,9 @@ export async function renderTx(container, { signature }, ctx) {
     const sig = x.signature || signature;
     const now = Date.now();
 
-    const time =
-      x.blockTime === null || x.blockTime === undefined
-        ? h("span", { class: "muted" }, ctx.t("common.unknown"))
-        : h("span", null, formatDateTime(x.blockTime, locale), " ", h("span", { class: "muted" }, `(${relativeTime(x.blockTime, now, locale)})`));
+    const hasTime = x.blockTime !== null && x.blockTime !== undefined;
+    const time = hasTime ? timeOnly(x.blockTime, locale) : h("span", { class: "muted" }, ctx.t("common.unknown"));
+    const timeSub = hasTime ? `${dateOnly(x.blockTime, locale)} · ${relativeTime(x.blockTime, now, locale)}` : null;
 
     mount(
       container,
@@ -231,11 +248,11 @@ export async function renderTx(container, { signature }, ctx) {
       h("p", null, h("span", { class: "mono" }, sig), copyButton(ctx, sig)),
       h(
         "div",
-        { class: "card" },
+        { class: "stats" },
         stat(ctx.t("tx.status.label"), failed ? badge("danger", ctx.t("tx.status.failed"), "x") : badge("success", ctx.t("tx.status.success"), "check")),
         stat(ctx.t("tx.status.slot"), formatInt(x.slot, locale)),
-        stat(ctx.t("tx.status.time"), time),
-        stat(ctx.t("tx.status.fee"), ctx.t("common.lamportsSol", { lamports: formatLamports(x.fee, locale), sol: formatSol(x.fee) })),
+        stat(ctx.t("tx.status.time"), time, false, timeSub),
+        stat(ctx.t("tx.status.fee"), ctx.t("common.lamportsUnit", { count: formatLamports(x.fee, locale) }), false, ctx.t("common.solUnit", { amount: formatSol(x.fee) })),
         stat(ctx.t("tx.status.version"), x.version === 0 ? ctx.t("tx.version.v0") : ctx.t("tx.version.legacy")),
         x.computeUnits?.consumed !== null && x.computeUnits?.consumed !== undefined ? stat(ctx.t("tx.status.computeUnits"), formatInt(x.computeUnits.consumed, locale)) : null,
       ),

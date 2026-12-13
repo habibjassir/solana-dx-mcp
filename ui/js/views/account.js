@@ -89,7 +89,7 @@ export async function renderAccount(container, { address }, ctx) {
       heading,
       h(
         "div",
-        { class: "card" },
+        { class: "stats" },
         stat(ctx.t("account.lamports"), formatLamports(a.lamports, locale)),
         stat(ctx.t("account.sol"), ctx.t("common.solUnit", { amount: a.sol ?? formatSol(a.lamports) })),
         stat(ctx.t("account.space"), ctx.t("common.bytes", { count: formatInt(a.space, locale) })),

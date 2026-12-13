@@ -4,7 +4,7 @@
 
 import { h, icon, mount } from "../dom.js";
 import { currentLocale } from "../i18n.js";
-import { flattenDecoded, formatInt, formatLamports, formatSol, parseMissingInputs, relativeTime, shortAddress, toHex } from "../format.js";
+import { flattenDecoded, formatCode, formatInt, formatLamports, formatSol, parseMissingInputs, relativeTime, shortAddress, toHex } from "../format.js";
 
 /**
  * @typedef {import("../api.js").ToolResult} ToolResult
@@ -148,16 +148,33 @@ export function kvList(pairs) {
 }
 
 /**
- * Dense table.
+ * Short address in monospace (full value as tooltip) with a copy button, for table cells.
+ * @param {ViewContext} ctx
+ * @param {string} address
+ * @param {{ link?: boolean, href?: string }} [options]
+ */
+export function shortAddressEl(ctx, address, options = {}) {
+  const text = shortAddress(address);
+  const href = options.href ?? (options.link ? routes.account(address) : null);
+  const label = href ? h("a", { href, class: "mono", title: address }, text) : h("span", { class: "mono", title: address }, text);
+  return h("span", { class: "addr" }, label, copyButton(ctx, address));
+}
+
+/**
+ * Dense table. `columns` gives one cell class per column ("cell--num", "cell--addr", "cell--wrap");
+ * `failed` marks rows by index with the failed-row class.
  * @param {string[]} headers
  * @param {any[][]} rows
+ * @param {{ columns?: string[], failed?: boolean[] }} [options]
  */
-export function table(headers, rows) {
+export function table(headers, rows, options = {}) {
+  const columns = options.columns ?? [];
+  const cls = (/** @type {number} */ i) => columns[i] || null;
   return h(
     "table",
     { class: "table" },
-    h("thead", null, h("tr", null, headers.map((text) => h("th", { scope: "col" }, text)))),
-    h("tbody", null, rows.map((cells) => h("tr", { class: "row" }, cells.map((c) => h("td", null, c))))),
+    h("thead", null, h("tr", null, headers.map((text, i) => h("th", { scope: "col", class: cls(i) }, text)))),
+    h("tbody", null, rows.map((cells, r) => h("tr", { class: options.failed?.[r] ? "table__row--failed" : null }, cells.map((c, i) => h("td", { class: cls(i) }, c))))),
   );
 }
 
@@ -172,9 +189,43 @@ export function panel(title, ...children) {
 /**
  * @param {string} label
  * @param {any} value
+ * @param {boolean} [mono]  only for addresses and indexes
+ * @param {any} [sub]  optional secondary line (date, relative time, SOL amount)
  */
-export function stat(label, value) {
-  return h("div", { class: "stat" }, h("div", { class: "stat__label" }, label), h("div", { class: "stat__value" }, value));
+export function stat(label, value, mono = false, sub = null) {
+  return h(
+    "div",
+    { class: "stat" },
+    h("span", { class: "stat__label" }, label),
+    h("span", { class: mono ? "stat__value mono" : "stat__value" }, value),
+    sub ? h("span", { class: "stat__sub" }, sub) : null,
+  );
+}
+
+/**
+ * Text with `code` segments rendered as code elements; unmatched backticks stay text.
+ * @param {string} text
+ */
+export function richText(text) {
+  const parts = String(text).split("`");
+  if (parts.length < 3) return [text];
+  // An odd count of backticks leaves the last one unmatched: fold it back into text.
+  if (parts.length % 2 === 0) parts.splice(parts.length - 2, 2, `${parts[parts.length - 2]}\`${parts[parts.length - 1]}`);
+  /** @type {any[]} */
+  const out = [];
+  parts.forEach((part, i) => {
+    if (i % 2 === 1) out.push(h("code", { class: "mono" }, part));
+    else if (part !== "") out.push(part);
+  });
+  return out;
+}
+
+/**
+ * Row of stat cards.
+ * @param {...any} stats
+ */
+export function stats(...stats) {
+  return h("div", { class: "stats" }, ...stats);
 }
 
 /**
@@ -217,7 +268,7 @@ function programIdl(ctx, name) {
 
 /** @param {string[] | undefined} docs */
 function docsBlock(docs) {
-  return docs && docs.length > 0 ? h("div", null, docs.map((line) => h("p", { class: "muted" }, line))) : null;
+  return docs && docs.length > 0 ? h("div", null, docs.map((line) => h("p", { class: "muted" }, richText(line)))) : null;
 }
 
 // ---- sidebar --------------------------------------------------------------------------------
@@ -241,9 +292,46 @@ function markActive() {
   for (const link of sidebarRoot.querySelectorAll("a[data-route]")) {
     const active = link.getAttribute("data-route") === route;
     link.classList.toggle("tree__item--active", active);
-    if (active) link.setAttribute("aria-current", "page");
-    else link.removeAttribute("aria-current");
+    if (active) {
+      link.setAttribute("aria-current", "page");
+      const group = link.closest(".tree__group");
+      if (group) {
+        expanded.add(group.getAttribute("data-program") ?? "");
+        setGroupOpen(group, true);
+      }
+    } else link.removeAttribute("aria-current");
   }
+}
+
+/**
+ * Shows or hides a program group and keeps its toggle button in sync.
+ * @param {Element} group
+ * @param {boolean} open
+ */
+function setGroupOpen(group, open) {
+  const toggle = group.querySelector(".tree__toggle");
+  const body = group.querySelector(".tree__body");
+  if (!toggle || !body) return;
+  body.toggleAttribute("hidden", !open);
+  const name = group.getAttribute("data-program") ?? "";
+  const label = toggleLabel(open, name);
+  toggle.setAttribute("aria-expanded", String(open));
+  toggle.setAttribute("aria-label", label);
+  toggle.setAttribute("title", label);
+  mount(/** @type {HTMLElement} */ (toggle), icon(open ? "chevron-down" : "chevron-right"));
+}
+
+/** Translator for the toggle labels, set when the sidebar is rendered. */
+/** @type {ViewContext["t"] | null} */
+let translate = null;
+
+/**
+ * @param {boolean} open
+ * @param {string} name
+ */
+function toggleLabel(open, name) {
+  if (!translate) return name;
+  return translate(open ? "explorer.sidebar.collapse" : "explorer.sidebar.expand", { name });
 }
 
 /**
@@ -269,13 +357,13 @@ function programGroup(ctx, program, idl) {
   if (route === prefix || route.startsWith(`${prefix}/`)) expanded.add(name);
   const open = expanded.has(name);
 
-  const body = h("div", { id, hidden: !open });
+  const body = h("div", { id, class: "tree__body", hidden: !open });
   if (idl) {
     /** @type {any[]} */
     const items = [];
     const section = (/** @type {string} */ label, /** @type {any[]} */ links) => {
       if (links.length === 0) return;
-      items.push(h("p", { class: "muted" }, label), h("ul", { class: "tree" }, links.map((l) => h("li", null, l))));
+      items.push(h("span", { class: "tree__label" }, label), h("ul", { class: "tree" }, links.map((l) => h("li", null, l))));
     };
     section(
       ctx.t("explorer.sidebar.instructions"),
@@ -296,24 +384,16 @@ function programGroup(ctx, program, idl) {
     mount(body, h("p", { class: "muted" }, ctx.t("explorer.sidebar.noIdl")));
   }
 
-  const toggle = h("button", { type: "button", class: "btn btn--ghost", "aria-expanded": String(open), "aria-controls": id });
-  const setToggle = (/** @type {boolean} */ isOpen) => {
-    const label = isOpen ? ctx.t("explorer.sidebar.collapse", { name }) : ctx.t("explorer.sidebar.expand", { name });
-    toggle.setAttribute("aria-expanded", String(isOpen));
-    toggle.setAttribute("aria-label", label);
-    toggle.setAttribute("title", label);
-    mount(toggle, icon(isOpen ? "chevron-down" : "chevron-right"));
-  };
-  setToggle(open);
+  const toggle = h("button", { type: "button", class: "tree__toggle", "aria-expanded": String(open), "aria-controls": id });
+  const group = h("li", { class: "tree__group", dataset: { program: name } }, h("div", { class: "tree__head" }, toggle, treeLink(ctx, prefix, name, true)), body);
+  setGroupOpen(group, open);
   toggle.addEventListener("click", () => {
     const next = body.hasAttribute("hidden");
-    body.toggleAttribute("hidden", !next);
     if (next) expanded.add(name);
     else expanded.delete(name);
-    setToggle(next);
+    setGroupOpen(group, next);
   });
-
-  return h("li", null, h("div", { class: "tree__group" }, h("div", null, toggle, treeLink(ctx, prefix, name, true)), body));
+  return group;
 }
 
 /**
@@ -322,6 +402,7 @@ function programGroup(ctx, program, idl) {
  */
 export async function renderSidebar(container, ctx) {
   const alive = claim(container);
+  translate = ctx.t;
   mount(container, loadingEl(ctx));
   try {
     const list = await callData(ctx, "anchor_list_programs", {});
@@ -384,7 +465,7 @@ export async function renderHome(container, _params, ctx) {
     return [
       h("h1", null, ctx.t("explorer.home.title")),
       problem,
-      h("div", { class: "card" }, stat(ctx.t("explorer.home.programs"), formatInt(programs.length, locale)), stat(ctx.t("explorer.home.validator"), validator)),
+      stats(stat(ctx.t("explorer.home.programs"), formatInt(programs.length, locale)), stat(ctx.t("explorer.home.validator"), validator)),
       rpc ? h("p", { class: "muted" }, ctx.t("explorer.home.rpcOrigin"), " ", h("span", { class: "mono" }, rpc.url)) : null,
       h("p", { class: "muted" }, ctx.t("explorer.home.searchHint")),
       programs.length > 0
@@ -394,9 +475,10 @@ export async function renderHome(container, _params, ctx) {
               [ctx.t("explorer.table.program"), ctx.t("explorer.table.address"), ctx.t("explorer.table.idl")],
               programs.map((p) => [
                 h("a", { href: routes.program(p.name), class: "mono" }, p.name),
-                Object.keys(p.addresses ?? {}).length > 0 ? addressEl(ctx, String(Object.values(p.addresses)[0])) : h("span", { class: "muted" }, ctx.t("explorer.home.noAddress")),
+                Object.keys(p.addresses ?? {}).length > 0 ? shortAddressEl(ctx, String(Object.values(p.addresses)[0])) : h("span", { class: "muted" }, ctx.t("explorer.home.noAddress")),
                 p.idl ? badge("success", ctx.t("explorer.home.idlBuilt"), "check") : badge("warning", ctx.t("explorer.home.idlMissing"), "alert"),
               ]),
+              { columns: ["", "cell--addr", ""] },
             ),
           )
         : problem
@@ -428,9 +510,7 @@ export async function renderProgram(container, { name }, ctx) {
       breadcrumb(ctx, name),
       h("h1", null, h("span", { class: "mono" }, idl.name ?? name), " ", badge("neutral", `v${idl.version}`)),
       idl.address ? h("p", null, addressEl(ctx, idl.address)) : h("p", { class: "muted" }, ctx.t("explorer.program.noAddress")),
-      h(
-        "div",
-        { class: "card" },
+      stats(
         stat(ctx.t("explorer.program.instructions"), formatInt(instructions.length, locale)),
         stat(ctx.t("explorer.program.accountTypes"), formatInt(accounts.length, locale)),
         stat(ctx.t("explorer.program.events"), formatInt(events.length, locale)),
@@ -447,6 +527,7 @@ export async function renderProgram(container, { name }, ctx) {
                 h("span", { class: "mono" }, ix.args.length > 0 ? ix.args.join(", ") : ctx.t("common.none")),
                 h("span", { class: "mono" }, formatInt(ix.accounts.length, locale)),
               ]),
+              { columns: ["", "cell--wrap", "cell--num"] },
             ),
       ),
       panel(
@@ -598,7 +679,7 @@ export async function renderInstruction(container, { name, ix }, ctx) {
         : null,
       panel(
         ctx.t("explorer.instruction.accounts"),
-        accounts.length === 0 ? h("div", { class: "empty" }, ctx.t("explorer.instruction.noAccounts")) : table([ctx.t("explorer.table.name"), ctx.t("explorer.table.flags"), ctx.t("explorer.table.address")], accountRows),
+        accounts.length === 0 ? h("div", { class: "empty" }, ctx.t("explorer.instruction.noAccounts")) : table([ctx.t("explorer.table.name"), ctx.t("explorer.table.flags"), ctx.t("explorer.table.address")], accountRows, { columns: ["", "", "cell--wrap"] }),
       ),
     ];
   });
@@ -636,9 +717,7 @@ function rentPanel(ctx, rent, recalc) {
         )
       : null;
   return [
-    h(
-      "div",
-      { class: "card" },
+    stats(
       stat(ctx.t("explorer.account.dataSize"), ctx.t("common.bytes", { count: formatInt(rent.dataLen, locale) })),
       stat(ctx.t("explorer.account.rentLamports"), ctx.t("common.lamportsUnit", { count: formatLamports(rent.lamports, locale) })),
       stat(ctx.t("explorer.account.rentSol"), ctx.t("common.solUnit", { amount: formatSol(rent.lamports) })),
@@ -726,10 +805,11 @@ export async function renderErrors(container, { name }, ctx) {
         : table(
             [ctx.t("explorer.table.code"), ctx.t("explorer.table.name"), ctx.t("explorer.table.message")],
             entries.map((e) => [
-              h("span", { class: "mono" }, formatInt(e.code, locale), " ", h("span", { class: "muted" }, toHex(e.code))),
+              h("span", { class: "mono" }, formatCode(e.code), " ", h("span", { class: "muted" }, `(${toHex(e.code)})`)),
               h("span", { class: "mono" }, e.name),
               e.msg ?? h("span", { class: "muted" }, ctx.t("common.none")),
             ]),
+            { columns: ["cell--num", "", "cell--wrap"] },
           ),
     ];
   });
@@ -755,24 +835,15 @@ export async function renderFailures(container, { name }, ctx) {
       h("p", { class: "muted" }, ctx.t("explorer.failures.scanned", { count: formatInt(data.scanned ?? 0, locale) })),
       failures.length === 0
         ? h("div", { class: "empty" }, ctx.t("explorer.failures.empty"))
-        : h(
-            "table",
-            { class: "table" },
-            h("thead", null, h("tr", null, [ctx.t("explorer.table.signature"), ctx.t("explorer.table.slot"), ctx.t("explorer.table.time"), ctx.t("explorer.table.error")].map((text) => h("th", { scope: "col" }, text)))),
-            h(
-              "tbody",
-              null,
-              failures.map((f) =>
-                h(
-                  "tr",
-                  { class: "row row--failed" },
-                  h("td", null, h("a", { href: routes.tx(f.signature), class: "mono", title: f.signature }, shortAddress(f.signature))),
-                  h("td", null, h("span", { class: "mono" }, formatInt(f.slot, locale))),
-                  h("td", null, f.blockTime === null ? h("span", { class: "muted" }, ctx.t("common.unknown")) : relativeTime(f.blockTime, now, locale)),
-                  h("td", null, icon("alert"), " ", f.error),
-                ),
-              ),
-            ),
+        : table(
+            [ctx.t("explorer.table.signature"), ctx.t("explorer.table.slot"), ctx.t("explorer.table.time"), ctx.t("explorer.table.error")],
+            failures.map((f) => [
+              shortAddressEl(ctx, f.signature, { href: routes.tx(f.signature) }),
+              h("span", { class: "mono" }, formatInt(f.slot, locale)),
+              f.blockTime === null ? h("span", { class: "muted" }, ctx.t("common.unknown")) : relativeTime(f.blockTime, now, locale),
+              badge("danger", f.error, "alert"),
+            ]),
+            { columns: ["cell--addr", "cell--num", "", "cell--wrap"], failed: failures.map(() => true) },
           ),
     ];
   });

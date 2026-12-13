@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   flattenDecoded,
+  formatCode,
   formatCu,
   formatDateTime,
   formatInt,
@@ -197,4 +198,13 @@ test("parseMissingInputs returns null for other errors", () => {
   assert.equal(parseMissingInputs("Instruction \"x\" not found in counter."), null);
   assert.equal(parseMissingInputs("missing inputs:\nnothing parseable"), null);
   assert.equal(parseMissingInputs(""), null);
+});
+
+test("formatCode never groups digits", () => {
+  assert.equal(formatCode(2006), "2006");
+  assert.equal(formatCode(6000), "6000");
+  assert.equal(formatCode("18446744073709551615"), "18446744073709551615");
+  assert.equal(formatCode(-1), NO_VALUE);
+  assert.equal(formatCode(null), NO_VALUE);
+  assert.equal(formatCode("x"), NO_VALUE);
 });

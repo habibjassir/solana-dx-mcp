@@ -17,6 +17,8 @@ let status = null;
 /** @type {"checking" | "ok" | "down"} */
 let statusState = "checking";
 let renderToken = 0;
+/** Workspace tree visibility on narrow screens (ignored on desktop). */
+let navOpen = false;
 /** @type {ReturnType<typeof setInterval> | null} */
 let statusTimer = null;
 
@@ -82,15 +84,16 @@ function toggleTheme() {
   const next = effectiveTheme() === "dark" ? "light" : "dark";
   document.documentElement.setAttribute("data-theme", next);
   globalThis.localStorage?.setItem(THEME_KEY, next);
-  renderTopbar();
+  renderTopbar("theme-toggle");
 }
 
 async function toggleLocale() {
   const next = currentLocale() === "en" ? "es" : "en";
   setStoredLocale(next);
   await loadLocale(next);
-  renderChrome();
-  await render();
+  renderChrome("locale-toggle");
+  void renderSidebarSafe();
+  await render(false);
 }
 
 /** @param {HTMLElement} el */
@@ -110,7 +113,19 @@ function paintStatus(el) {
   mount(el, h("span", { class: `status-dot${dot}`, "aria-hidden": "true" }), h("span", null, label));
 }
 
-function renderTopbar() {
+/** @param {boolean} open */
+function setNavOpen(open) {
+  navOpen = open;
+  document.getElementById("sidebar")?.classList.toggle("sidebar--open", open);
+  const btn = document.getElementById("nav-toggle");
+  if (!btn) return;
+  btn.setAttribute("aria-expanded", String(open));
+  const svg = btn.querySelector("svg");
+  if (svg) svg.replaceWith(icon(open ? "chevron-down" : "chevron-right"));
+}
+
+/** @param {string} [focusId] id of the control to refocus after rebuilding the bar */
+function renderTopbar(focusId) {
   const bar = document.getElementById("topbar");
   if (!bar) return;
   const previous = /** @type {HTMLInputElement | null} */ (document.getElementById("search-input"));
@@ -142,22 +157,28 @@ function renderTopbar() {
 
   mount(bar,
     h("a", { class: "topbar__brand", href: "#/", "aria-label": t("app.home") }, t("app.title")),
+    h("button", {
+      id: "nav-toggle", class: "btn topbar__nav", type: "button",
+      "aria-expanded": String(navOpen), "aria-controls": "sidebar",
+      onClick: () => { setNavOpen(!navOpen); },
+    }, icon(navOpen ? "chevron-down" : "chevron-right"), h("span", null, t("app.nav"))),
     statusEl,
     h("div", { class: "topbar__spacer" }),
     form,
     h("div", { class: "topbar__actions" },
       h("button", {
-        class: "btn btn--ghost", type: "button",
+        id: "locale-toggle", class: "btn btn--ghost", type: "button",
         "aria-label": t("app.locale.toggle", { language: nextLang }),
         onClick: () => { void toggleLocale(); },
       }, icon("languages"), h("span", null, nextLang)),
       h("button", {
-        class: "btn btn--ghost btn--icon", type: "button",
+        id: "theme-toggle", class: "btn btn--ghost btn--icon", type: "button",
         "aria-label": t("app.theme.toggle", { theme: nextTheme }),
         onClick: toggleTheme,
       }, icon(effectiveTheme() === "dark" ? "sun" : "moon")),
     ),
   );
+  if (focusId) document.getElementById(focusId)?.focus();
 }
 
 async function renderSidebarSafe() {
@@ -171,24 +192,36 @@ async function renderSidebarSafe() {
   }
 }
 
-function renderChrome() {
+/** @param {string} [focusId] */
+function renderChrome(focusId) {
   const skip = document.getElementById("skip-link");
   if (skip) skip.textContent = t("app.skip");
   document.title = t("app.title");
-  renderTopbar();
+  renderTopbar(focusId);
+}
+
+/** @param {unknown} err */
+function errorText(err) {
+  if (err instanceof ApiError) {
+    if (err.code === "unauthorized" || err.code === "network" || err.code === "parse") return t(`app.error.${err.code}`);
+    return err.message;
+  }
+  return t("app.error.generic");
 }
 
 /** @param {unknown} err */
 function errorNotice(err) {
-  const message = err instanceof ApiError || err instanceof Error ? err.message : String(err);
+  const message = errorText(err);
   return h("div", { class: "notice", role: "alert" }, icon("alert"),
     h("div", null, h("h2", { class: "panel__title", tabindex: "-1" }, t("app.error.title")), h("p", { class: "muted" }, message)));
 }
 
-async function render() {
+/** @param {boolean} [moveFocus] move focus to the page heading (route changes only) */
+async function render(moveFocus = true) {
   const main = document.getElementById("main");
   if (!main) return;
   const token = ++renderToken;
+  if (moveFocus && navOpen) setNavOpen(false);
   const route = parseRoute(globalThis.location.hash);
   const scratch = h("div", { class: "main__content" });
   mount(main, h("p", { class: "muted", role: "status" }, t("app.loading")));
@@ -211,11 +244,11 @@ async function render() {
   }
   if (token !== renderToken) return;
   mount(main, ...Array.from(scratch.childNodes));
+  if (!moveFocus) return;
   const heading = /** @type {HTMLElement | null} */ (main.querySelector("h1, h2"));
   const focusTarget = heading ?? main;
   if (!focusTarget.hasAttribute("tabindex")) focusTarget.setAttribute("tabindex", "-1");
   focusTarget.focus({ preventScroll: false });
-  void renderSidebarSafe();
 }
 
 async function refreshStatus() {
@@ -248,6 +281,7 @@ async function start() {
     return;
   }
   globalThis.addEventListener("hashchange", () => { void render(); });
+  void renderSidebarSafe();
   await refreshStatus();
   if (statusTimer) clearInterval(statusTimer);
   statusTimer = setInterval(() => { void refreshStatus(); }, STATUS_INTERVAL_MS);
