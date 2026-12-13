@@ -56,15 +56,18 @@ Error:
   Code 2006 (0x7d6) ConstraintSeeds [anchor]
   Message: A seeds constraint was violated
   Account: counter
+  Left:  2Xc4oQ5aetAL1xSc2pxgo9Xxe3zHzaC7YgbA77STmxFr
+  Right: 2gk837ajWJ85yvh5pDunZWM6Pqhb8Y7po8wPYMzbjV91
 
 Instructions (1):
   #0 counter (Fg6PaFpoGXkYsidMpWTK6W2BeZ7FEfcYkg476zPFsLnS) increment: failed
       arg amount = 1
-      [ws] authority E7zcuL89SfJu6VrR1Ng6QmwHEABttmFVhexVQTowpBSF
-      [w-] counter CPL2D8JDTGcq2d3TYGCyZrmKDSLZfsF4cVRWB21v8oFw
-      compute units: 4907 of 200000 (2%)
+      [ws] authority G65XHLuCXDinVi8BDpDCUsbfqkcSGoufSZF1F4QbnwuF
+      [w-] counter 2Xc4oQ5aetAL1xSc2pxgo9Xxe3zHzaC7YgbA77STmxFr
+      compute units: 5443 of 200000 (3%)
+Total compute units: 5443
 
-Logs (5 lines):
+Logs (9 lines):
   Program Fg6PaFpoGXkYsidMpWTK6W2BeZ7FEfcYkg476zPFsLnS invoke [1]
   Program log: Instruction: Increment
   Program log: AnchorError caused by account: counter. Error Code: ConstraintSeeds. ...
@@ -77,14 +80,14 @@ What to look at:
   for Anchor's built-in errors, `[idl]` for errors defined by your program, see the next recipe),
   the message, and the account that caused it (`Account: counter`).
 - The instruction list shows the decoded arguments and named accounts with their flags
-  (`s` signer, `w` writable). The signer here (`E7zc…`) is not the authority the counter was
+  (`s` signer, `w` writable). The signer here (`G65X…`) is not the authority the counter was
   created for, so the counter address is not the PDA that `authority` implies. A seeds constraint
   compares the address you passed with the one derived from the seeds.
 - To confirm which address the program expects, derive it yourself with
   [`pda idl`](#what-is-the-address-of-this-pda).
-- For constraints that log expected and actual values, the error block also prints Left and Right
-  (the two sides Anchor compared). This case does not: the program log above has no such lines, so
-  none are shown.
+- `Left` and `Right` are the two sides Anchor compared, read from the program log. For a seeds
+  constraint, `Left` is the address you passed (the counter account) and `Right` is the address
+  derived from the seeds. They differ, which is the failure.
 
 Ask Claude: "List the failed transactions of the counter program and explain the latest one." The
 tools are `tx_failures` (the list) and `tx_explain` (one signature).

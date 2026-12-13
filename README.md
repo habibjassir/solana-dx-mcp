@@ -7,6 +7,10 @@ A lightweight, local-first MCP server and CLI for Solana/Anchor development. It 
 - **Small:** two audited runtime dependencies (`@noble/curves`, `@noble/hashes`).
 - **Cross-platform:** Windows, macOS and Linux with Node.js 22.18 or newer.
 
+## Guide
+
+Start with the [user guide](docs/guide/README.md): [getting started](docs/guide/getting-started.md), [use cases](docs/guide/use-cases.md) with real outputs, the [tool reference](docs/guide/tools.md), a [web UI tour](docs/guide/web-ui.md) and [troubleshooting](docs/guide/troubleshooting.md).
+
 ## Tools
 
 | MCP tool | CLI | What it does |

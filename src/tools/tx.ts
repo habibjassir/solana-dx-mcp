@@ -102,7 +102,7 @@ export const txExplainTool: ToolDefinition<{ signature: string; workspace?: stri
   name: "tx_explain",
   title: "Explain a transaction",
   description:
-    "Fetches a transaction by signature over read-only RPC and explains it: the error (instruction, program, custom code mapped to the IDL, Anchor or native program errors, Anchor account and Left/Right values), each instruction decoded with the workspace IDLs (arguments, named accounts with writable/signer flags, result, CPIs), compute units per instruction with a warning near the limit, Anchor events and the program log. Writable/signer flags are as declared in the message (the runtime may demote some accounts). Events emitted with emit_cpi! (in inner instruction data) are not decoded yet; only log-based events are. Large values and long outputs are cut and marked.",
+    "Fetches a transaction by signature over read-only RPC and explains it: the error (instruction, program, custom code mapped to the IDL, Anchor or native program errors, Anchor account and Left/Right values), each instruction decoded with the workspace IDLs (arguments, named accounts with writable/signer flags, result, CPIs), compute units per instruction with a warning near the limit, Anchor events and the program log. Writable/signer flags are as declared in the message (the runtime may demote some accounts). Events are decoded from the program log and, for emit_cpi!, from inner instruction data (self-CPIs with the event authority), and marked accordingly. Large values and long outputs are cut and marked.",
   inputSchema: {
     type: "object",
     properties: {
