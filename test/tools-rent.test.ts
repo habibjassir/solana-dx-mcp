@@ -73,10 +73,17 @@ test("account mode, dynamic fields with and without dynamicBytes (Counter)", asy
   assert.equal(withDyn["lamports"], rentExemptMinimum(space.fixed + 32));
 });
 
-test("account mode passes zero-copy warnings through (Oracle)", async () => {
+test("account mode sizes a zero-copy account with its C layout (Oracle)", async () => {
   const s = sc(await rentTool.handler({ source: "estimate", program: "counter", account: "Oracle" }, ctx));
-  assert.ok((s["notes"] as string[]).some((n) => /zero-copy/.test(n)));
-  assert.equal(s["dataLen"], (s["space"] as { fixed: number }).fixed);
+  // 8 (discriminator) + price u64 (8) + expo i32 (4) + padding [u8; 4] (4); repr(C), no implicit padding.
+  const space = s["space"] as { total: number; fixed: number; account: string };
+  assert.equal(space.account, "Oracle");
+  assert.equal(space.fixed, 24);
+  assert.equal(space.total, 24);
+  assert.equal(s["dataLen"], 24);
+  assert.equal(s["lamports"], rentExemptMinimum(24));
+  assert.ok(!(s["notes"] as string[]).some((n) => /zero-copy/.test(n)));
+  assert.deepEqual(s["notes"], []);
 });
 
 test("mode errors", async () => {
