@@ -4,6 +4,7 @@ import { createInterface } from "node:readline";
 import { allTools } from "../tools/index.ts";
 import { VERSION } from "../version.ts";
 import { runCli } from "./run.ts";
+import { runValidator } from "./validator.ts";
 import type { CliIO } from "./run.ts";
 
 const isTTY = Boolean(process.stdin.isTTY && process.stdout.isTTY);
@@ -29,6 +30,11 @@ const io: CliIO = {
   color: isTTY && !process.env["NO_COLOR"],
 };
 
-const code = await runCli(process.argv.slice(2), allTools, { cwd: process.cwd(), env: process.env }, io, { name: "solana-dx", version: VERSION });
+const argv = process.argv.slice(2);
+const ctx = { cwd: process.cwd(), env: process.env };
+// `validator` starts a local container; it is a CLI-only command, never an MCP tool (the server stays read-only).
+const code = argv[0] === "validator"
+  ? await runValidator(argv.slice(1), ctx, io)
+  : await runCli(argv, allTools, ctx, io, { name: "solana-dx", version: VERSION });
 rl?.close();
 process.exitCode = code;

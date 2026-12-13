@@ -1,0 +1,94 @@
+{
+  "_recorded": {
+    "agave": "4.5.0",
+    "anchor": "1.0.2",
+    "case": "increment-wrong-authority"
+  },
+  "transaction": {
+    "blockTime": 1797041236,
+    "meta": {
+      "computeUnitsConsumed": 5443,
+      "costUnits": 6815,
+      "err": {
+        "InstructionError": [
+          0,
+          {
+            "Custom": 2006
+          }
+        ]
+      },
+      "fee": 5000,
+      "innerInstructions": [],
+      "loadedAddresses": {
+        "readonly": [],
+        "writable": []
+      },
+      "logMessages": [
+        "Program Fg6PaFpoGXkYsidMpWTK6W2BeZ7FEfcYkg476zPFsLnS invoke [1]",
+        "Program log: Instruction: Increment",
+        "Program log: AnchorError caused by account: counter. Error Code: ConstraintSeeds. Error Number: 2006. Error Message: A seeds constraint was violated.",
+        "Program log: Left:",
+        "Program log: 7frbLvEcfQimbmR29fvUysatw8aLuqEVqThQcjsdTpKm",
+        "Program log: Right:",
+        "Program log: Bbxns5fAGGfJvh3mE4Y98mpaSCobtnrVw3fdxrwq57Z9",
+        "Program Fg6PaFpoGXkYsidMpWTK6W2BeZ7FEfcYkg476zPFsLnS consumed 5443 of 200000 compute units",
+        "Program Fg6PaFpoGXkYsidMpWTK6W2BeZ7FEfcYkg476zPFsLnS failed: custom program error: 0x7d6"
+      ],
+      "postBalances": [
+        999995000,
+        1496400,
+        1141440
+      ],
+      "postTokenBalances": [],
+      "preBalances": [
+        1000000000,
+        1496400,
+        1141440
+      ],
+      "preTokenBalances": [],
+      "rewards": [],
+      "status": {
+        "Err": {
+          "InstructionError": [
+            0,
+            {
+              "Custom": 2006
+            }
+          ]
+        }
+      }
+    },
+    "slot": 559,
+    "transaction": {
+      "message": {
+        "accountKeys": [
+          "H3EonQs4dk6TDqCPncjRomubhezXUHS4pfrhqC8AiZBz",
+          "7frbLvEcfQimbmR29fvUysatw8aLuqEVqThQcjsdTpKm",
+          "Fg6PaFpoGXkYsidMpWTK6W2BeZ7FEfcYkg476zPFsLnS"
+        ],
+        "header": {
+          "numReadonlySignedAccounts": 0,
+          "numReadonlyUnsignedAccounts": 1,
+          "numRequiredSignatures": 1
+        },
+        "instructions": [
+          {
+            "accounts": [
+              0,
+              1
+            ],
+            "data": "2NJHBZicVhJUTWU2bGzMwV",
+            "programIdIndex": 2,
+            "stackHeight": 1
+          }
+        ],
+        "recentBlockhash": "26DhjLMsij2rTw4RF3383YsKuH14CxqAVeywHTrb6j56"
+      },
+      "signatures": [
+        "3fXUbotnDAE2ynQFiJy68tSbntYUMQk6jjKPmGELoTfPek2WVtAanZ9yfe32pbuWyNtWC4qLt2xmkDedawEjSwyP"
+      ]
+    },
+    "transactionIndex": 0,
+    "version": "legacy"
+  }
+}

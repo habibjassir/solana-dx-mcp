@@ -1,0 +1,25 @@
+{
+  "_recorded": {
+    "agave": "4.5.0",
+    "anchor": "1.0.2",
+    "case": "account-counter",
+    "address": "7frbLvEcfQimbmR29fvUysatw8aLuqEVqThQcjsdTpKm"
+  },
+  "account": {
+    "context": {
+      "apiVersion": "4.5.0",
+      "slot": 573
+    },
+    "value": {
+      "data": [
+        "/7AE9bz9fBkp82oGE2ZVzC0CiRJ9W36Llv/UTvSQ1gYRDDd0tt3QzQwAAAAAAAAA/QAFAAAAYWxpY2UAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "base64"
+      ],
+      "executable": false,
+      "lamports": 1497401,
+      "owner": "Fg6PaFpoGXkYsidMpWTK6W2BeZ7FEfcYkg476zPFsLnS",
+      "rentEpoch": 18446744073709552000,
+      "space": 87
+    }
+  }
+}

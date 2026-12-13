@@ -1,0 +1,74 @@
+{
+  "_note": "hand-made",
+  "slot": 4242,
+  "blockTime": 1765400000,
+  "meta": {
+    "err": {
+      "InstructionError": [
+        0,
+        {
+          "Custom": 2001
+        }
+      ]
+    },
+    "fee": 5000,
+    "computeUnitsConsumed": 4567,
+    "logMessages": [
+      "Program Fg6PaFpoGXkYsidMpWTK6W2BeZ7FEfcYkg476zPFsLnS invoke [1]",
+      "Program log: Instruction: Increment",
+      "Program log: AnchorError caused by account: counter. Error Code: ConstraintHasOne. Error Number: 2001. Error Message: A has one constraint was violated.",
+      "Program log: Left:",
+      "Program log: GAmeYNB9rqsUq3S6jre47uaV2uBkUhL2xUJQ8okaNvzz",
+      "Program log: Right:",
+      "Program log: WjZUwFSosVTqo5cwNz35F4N8e6z2hxCcG7iSvGnC5r2",
+      "Program Fg6PaFpoGXkYsidMpWTK6W2BeZ7FEfcYkg476zPFsLnS consumed 4567 of 200000 compute units",
+      "Program Fg6PaFpoGXkYsidMpWTK6W2BeZ7FEfcYkg476zPFsLnS failed: custom program error: 0x7d1"
+    ],
+    "innerInstructions": [],
+    "loadedAddresses": {
+      "writable": [],
+      "readonly": []
+    },
+    "preBalances": [
+      1000000000,
+      1500000,
+      1141440
+    ],
+    "postBalances": [
+      999995000,
+      1500000,
+      1141440
+    ],
+    "returnData": null
+  },
+  "transaction": {
+    "signatures": [
+      "34w4r9vQWLz7RMpeKF1gdjzP3c23V2eduvzbaVp4DVeUqdHDSXyFQGVyWYhmszFsmmUaFep8gs9RvhGzhXpFdrBc"
+    ],
+    "message": {
+      "accountKeys": [
+        "WjZUwFSosVTqo5cwNz35F4N8e6z2hxCcG7iSvGnC5r2",
+        "BemEa9C85xHLSmabvVCA4Ww3HiGqyF6GMHfLkCeGP4pe",
+        "Fg6PaFpoGXkYsidMpWTK6W2BeZ7FEfcYkg476zPFsLnS"
+      ],
+      "header": {
+        "numRequiredSignatures": 1,
+        "numReadonlySignedAccounts": 0,
+        "numReadonlyUnsignedAccounts": 1
+      },
+      "recentBlockhash": "FkgiSRtUqJQSsbSyWWvkhER4JT5H5SXhWUSnAtLAdpud",
+      "instructions": [
+        {
+          "programIdIndex": 2,
+          "accounts": [
+            1,
+            0
+          ],
+          "data": "2NJHBZicVhJV8KA5pYxo1Z",
+          "stackHeight": null
+        }
+      ]
+    }
+  },
+  "version": "legacy"
+}

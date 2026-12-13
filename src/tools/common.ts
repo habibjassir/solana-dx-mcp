@@ -6,6 +6,9 @@ import type { Idl } from "../anchor/idl-types.ts";
 import { isInside, PROGRAM_NAME_RE, resolveWorkspace } from "../anchor/workspace.ts";
 import type { AnchorProgramRef, AnchorWorkspace } from "../anchor/workspace.ts";
 import { ToolInputError } from "../mcp/types.ts";
+import { createRpcClient, rpcUrlFromEnv } from "../rpc/client.ts";
+import { RpcError } from "../rpc/types.ts";
+import type { RpcClient } from "../rpc/types.ts";
 import type { JsonSchema, ToolContext } from "../mcp/types.ts";
 
 /** Optional `workspace` input shared by workspace-aware tools. */
@@ -80,4 +83,86 @@ export async function suggestPrograms(ctx: ToolContext): Promise<string[]> {
   } catch {
     return [];
   }
+}
+
+// ---------------------------------------------------------------------------------------------
+// RPC helpers (increment 002, frozen for wave 2)
+
+/** Optional `rpcUrl` input shared by RPC tools. */
+export const rpcUrlProperty: JsonSchema = {
+  type: "string",
+  maxLength: 512,
+  description:
+    "JSON-RPC endpoint, local endpoints only (127.0.0.1, localhost, ::1); remote endpoints are configured with SOLANA_DX_RPC_URL. Defaults to SOLANA_DX_RPC_URL, then http://127.0.0.1:8899.",
+};
+
+const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]", "::1"]);
+
+/** True when the per-call URL is a loopback endpoint or exactly the one configured in SOLANA_DX_RPC_URL. */
+function isAllowedCallUrl(candidate: string, env: ToolContext["env"]): boolean {
+  const parsed = new URL(candidate);
+  if (LOOPBACK_HOSTS.has(parsed.hostname)) return true;
+  const configured = env["SOLANA_DX_RPC_URL"]?.trim();
+  if (configured === undefined || configured === "") return false;
+  try {
+    return new URL(configured).href === parsed.href;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Creates the read-only RPC client for a tool call; a bad URL becomes a ToolInputError.
+ * A per-call rpcUrl must be a loopback endpoint or equal to SOLANA_DX_RPC_URL: remote hosts are never chosen by the caller.
+ */
+export function rpcFromContext(ctx: ToolContext, rpcUrl?: string, options?: { timeoutMs?: number }): Promise<RpcClient> {
+  return asInputErrors(() => {
+    let url: string;
+    if (rpcUrl !== undefined && rpcUrl.trim() !== "") {
+      url = rpcUrlFromEnv({ SOLANA_DX_RPC_URL: rpcUrl });
+      if (!isAllowedCallUrl(url, ctx.env)) {
+        throw new ToolInputError(
+          "rpcUrl only accepts local endpoints (127.0.0.1, localhost, ::1) or the URL set in SOLANA_DX_RPC_URL; configure remote endpoints with the SOLANA_DX_RPC_URL environment variable.",
+        );
+      }
+    } else {
+      url = rpcUrlFromEnv(ctx.env);
+    }
+    return createRpcClient(url, options?.timeoutMs === undefined ? {} : { timeoutMs: options.timeoutMs });
+  });
+}
+
+/** Runs an RPC call and turns RpcError into ToolInputError (the caller can fix it: start the validator, check the URL). */
+export async function rpcCall<T>(fn: () => Promise<T>): Promise<T> {
+  try {
+    return await fn();
+  } catch (err) {
+    if (err instanceof RpcError) throw new ToolInputError(err.message);
+    throw err;
+  }
+}
+
+/**
+ * Maps program addresses to loaded workspace IDLs. Never throws: programs whose IDL cannot be loaded,
+ * or no workspace at all, simply have no entry.
+ */
+export async function loadWorkspaceIdls(ctx: ToolContext, workspace?: string): Promise<Map<string, LoadedProgram>> {
+  const out = new Map<string, LoadedProgram>();
+  let ws: AnchorWorkspace;
+  try {
+    ws = await resolveWorkspace(ctx, workspace);
+  } catch {
+    return out;
+  }
+  for (const program of ws.programs) {
+    if (!program.idlPath) continue;
+    try {
+      const loaded = await loadProgram(ctx, program.name, ws.root);
+      const addresses = new Set<string>([...Object.values(program.addresses), ...(loaded.idl.address ? [loaded.idl.address] : [])]);
+      for (const address of addresses) if (!out.has(address)) out.set(address, loaded);
+    } catch {
+      // Skip programs whose IDL is unreadable; callers fall back to raw data.
+    }
+  }
+  return out;
 }

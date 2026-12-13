@@ -1,0 +1,90 @@
+{
+  "_recorded": {
+    "agave": "4.5.0",
+    "anchor": "1.0.2",
+    "case": "set-limit-too-high"
+  },
+  "transaction": {
+    "blockTime": 1797041236,
+    "meta": {
+      "computeUnitsConsumed": 5087,
+      "costUnits": 6457,
+      "err": {
+        "InstructionError": [
+          0,
+          {
+            "Custom": 6001
+          }
+        ]
+      },
+      "fee": 5000,
+      "innerInstructions": [],
+      "loadedAddresses": {
+        "readonly": [],
+        "writable": []
+      },
+      "logMessages": [
+        "Program Fg6PaFpoGXkYsidMpWTK6W2BeZ7FEfcYkg476zPFsLnS invoke [1]",
+        "Program log: Instruction: SetLimit",
+        "Program log: AnchorError thrown in programs/counter/src/lib.rs:46. Error Code: LimitTooHigh. Error Number: 6001. Error Message: Limit must be 100 or less.",
+        "Program Fg6PaFpoGXkYsidMpWTK6W2BeZ7FEfcYkg476zPFsLnS consumed 5087 of 200000 compute units",
+        "Program Fg6PaFpoGXkYsidMpWTK6W2BeZ7FEfcYkg476zPFsLnS failed: custom program error: 0x1771"
+      ],
+      "postBalances": [
+        9998483600,
+        1496400,
+        1141440
+      ],
+      "postTokenBalances": [],
+      "preBalances": [
+        9998488600,
+        1496400,
+        1141440
+      ],
+      "preTokenBalances": [],
+      "rewards": [],
+      "status": {
+        "Err": {
+          "InstructionError": [
+            0,
+            {
+              "Custom": 6001
+            }
+          ]
+        }
+      }
+    },
+    "slot": 558,
+    "transaction": {
+      "message": {
+        "accountKeys": [
+          "3pkzZAk3axYon9wUg2BBg15txcKTqaKDsCHuhojQjAHi",
+          "7frbLvEcfQimbmR29fvUysatw8aLuqEVqThQcjsdTpKm",
+          "Fg6PaFpoGXkYsidMpWTK6W2BeZ7FEfcYkg476zPFsLnS"
+        ],
+        "header": {
+          "numReadonlySignedAccounts": 0,
+          "numReadonlyUnsignedAccounts": 1,
+          "numRequiredSignatures": 1
+        },
+        "instructions": [
+          {
+            "accounts": [
+              0,
+              1
+            ],
+            "data": "fJRDmjdSdE2g",
+            "programIdIndex": 2,
+            "stackHeight": 1
+          }
+        ],
+        "recentBlockhash": "25s91a48VrwGyadtVYRowELnA19o2PEhMpb8SPCvxeos"
+      },
+      "signatures": [
+        "3W9K16ZbAp9Zs5XpbFyic4fyQs5owjZ22JimPeJ7BeeTn9BxVgfkNRWYi71TAY6Nh1T1GTbgzDoYD19e3Q5wJR7B"
+      ]
+    },
+    "transactionIndex": 0,
+    "version": "legacy"
+  }
+}

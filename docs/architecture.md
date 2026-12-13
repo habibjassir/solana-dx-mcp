@@ -10,9 +10,11 @@
                     └─────┬─────┘
         ┌─────────────────┼─────────────────┐
   ┌─────▼─────┐     ┌─────▼─────┐     ┌─────▼─────┐
-  │  anchor   │     │  solana   │     │   (rpc)   │   pure core
-  │ toml, idl │     │ base58,   │     │ increment │
-  │ workspace │     │ pda, rent │     │    002    │
+  │  anchor   │     │  solana   │     │    rpc    │   core
+  │ toml, idl │     │ base58,   │     │ read-only │
+  │ workspace │     │ pda, rent │     │ JSON-RPC  │
+  │ borsh,    │     │ logs, tx, │     │  client   │
+  │ errors    │     │ spl-token │     │           │
   └───────────┘     └───────────┘     └───────────┘
 ```
 
@@ -21,8 +23,12 @@
 | `src/mcp/` | JSON-RPC 2.0 and MCP lifecycle over stdio. stdout carries protocol messages only; logs go to stderr. |
 | `src/cli/` | Argument parsing, human and `--json` output, guided mode. |
 | `src/tools/` | One definition per capability, shared by MCP and CLI. |
-| `src/anchor/` | `Anchor.toml` subset parser, workspace discovery, IDL loading and normalization, account sizing. |
-| `src/solana/` | base58, public keys, PDA derivation, rent. |
+| `src/anchor/` | `Anchor.toml` subset parser, workspace discovery, IDL loading and normalization, account sizing, IDL-driven Borsh decoding, Anchor framework errors. |
+| `src/solana/` | base58, public keys, PDA derivation, rent, program logs and compute units, transaction errors and explanation, SPL Token layouts, known program errors. |
+| `src/rpc/` | Read-only JSON-RPC client: timeouts, response size limit, `SOLANA_DX_RPC_URL` (default the local validator). |
+| `src/cli/validator.ts` | `solana-dx validator`: starts the Docker validator (CLI only; the MCP server never starts processes). |
+| `docker/validator/` | Validator image and seccomp profile ([ADR-002](decisions/002-validator-image.md)). |
+| `examples/counter/` | Anchor program built only in CI, used to record real fixtures. |
 
 ## Dependencies
 
@@ -36,3 +42,6 @@ Runtime: `@noble/curves` and `@noble/hashes` (audited, used for ed25519 and SHA-
 | Tests on Ubuntu, Windows, macOS | GitHub Actions | PRs to `main`, pushes to `main` | Free (public repo) |
 | Dependency audit | GitHub Actions | Weekly | Free (public repo) |
 | Test-vector generation with `@solana/kit` | Local Docker | When vectors change | — |
+| Validator image build, smoke test and GHCR publish | GitHub Actions | Manual run; build-only on pushes to `develop`/`main` touching `docker/validator/` | Free (public repo) |
+| Example Anchor program build | GitHub Actions | PRs touching `examples/counter/`, manual run | Free (public repo), about 3 min |
+| Fixture recording against the validator | Local Docker | When the example program or Agave changes | — |

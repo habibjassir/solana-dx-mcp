@@ -6,7 +6,8 @@ const rules: { name: string; re: RegExp }[] = [
   { name: "Windows user path", re: /[A-Za-z]:[\\/]+Users[\\/]+[^\\/\s"'`]+/i },
   { name: "macOS user path", re: /\/Users\/[A-Za-z0-9._-]+\// },
   { name: "Linux home path", re: /\/home\/[A-Za-z0-9._-]+\// },
-  { name: "email address", re: /[A-Za-z0-9._%+-]+@(?!users\.noreply\.github\.com|example\.(?:com|org)|noble)[A-Za-z0-9.-]+\.[A-Za-z]{2,}/ },
+  // Reserved names (RFC 2606/6761: example.*, *.example, *.test, *.invalid, *.localhost) are not real addresses.
+  { name: "email address", re: /[A-Za-z0-9._%+-]+@(?!users\.noreply\.github\.com|example\.(?:com|org|net)|noble)(?![A-Za-z0-9.-]*\.(?:example|test|invalid|localhost)\b)[A-Za-z0-9.-]+\.[A-Za-z]{2,}/ },
   { name: "keypair-like byte array", re: /\[\s*\d{1,3}(?:\s*,\s*\d{1,3}){63}\s*\]/ },
 ];
 const skip = [/^package-lock\.json$/, /^scripts\/privacy-scan\.ts$/, /^LICENSE$/];
