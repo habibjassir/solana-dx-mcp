@@ -10,4 +10,5 @@
 - Explain transactions: decoded instructions and events, the error with its IDL, Anchor or native meaning, Anchor account and Left/Right details, and compute units per instruction with a warning near the limit.
 - List a program's recent failed transactions.
 - `solana-dx validator` starts `solana-test-validator` in Docker (about 144 MB image) with your workspace programs loaded.
+- `solana-dx ui` opens a local web UI: browse your workspace programs with their PDAs and rent, debug transactions with errors and compute units per instruction, and look up accounts. It listens on 127.0.0.1 only, works offline, and comes in English and Spanish with light and dark themes.
 - Rent uses the validator's value when it is running.

@@ -5,6 +5,7 @@ coverage/
 .env
 .env.*
 CLAUDE.local.md
+.bibman/
 .claude/settings.local.json
 # Solana keypairs and local validator state
 *-keypair.json

@@ -5,9 +5,13 @@
 | 000 Foundations | Repository, docs, ADR-001, GitHub templates | [000](https://github.com/habibjassir/solana-dx-mcp/issues?q=milestone%3A%22000+Foundations%22) |
 | 001 Offline MVP | Workspace IDLs, PDAs, rent; MCP and CLI | [001](https://github.com/habibjassir/solana-dx-mcp/issues?q=milestone%3A%22001+Offline+MVP%22) |
 | 002 RPC decoding | Borsh decoder, accounts, failed transactions, compute units, Docker validator | [002](https://github.com/habibjassir/solana-dx-mcp/issues?q=milestone%3A%22002+RPC+decoding%22) |
-| 003 Local web UI | Browser UI on 127.0.0.1 | [003](https://github.com/habibjassir/solana-dx-mcp/issues?q=milestone%3A%22003+Local+web+UI%22) |
+| 003 Local web UI | Delivered: browser UI on 127.0.0.1 (explorer, transaction debugger, account lookup) | [003](https://github.com/habibjassir/solana-dx-mcp/issues?q=milestone%3A%22003+Local+web+UI%22) |
 
 ## Deferred
+
+- **Browser end-to-end tests:** the UI DOM is only covered by manual review; the server and pure helpers have tests.
+- **Recent successful transactions in the explorer:** only failures are listed.
+- **Right-to-left locales:** not planned.
 
 - **PDA seeds read from on-chain account data:** the RPC client exists since 002; wiring it into `pda_from_idl` is still pending.
 - **Zero-copy account decoding:** uses C layout instead of Borsh; evaluated after 002.

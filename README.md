@@ -59,6 +59,22 @@ node dist/cli/main.js validator --detach     # run in the background
 - Agave 4.5 needs `io_uring`, so the container runs with Docker's default seccomp profile plus those three syscalls ([details](docker/validator/README.md)).
 - Apple Silicon: there is no Linux ARM64 build of Agave; install Agave natively instead.
 
+## Web UI
+
+```sh
+node dist/cli/main.js ui                     # prints a local URL with a one-time token and opens the browser
+node dist/cli/main.js ui --port 4848 --workspace ./my-project --no-open
+```
+
+- Workspace explorer: programs with their PDAs derived automatically and rent per account.
+- Transaction debugger: errors and compute units per instruction.
+- Account lookup: decode an account from the validator.
+- Binds to `127.0.0.1` only and uses the same read-only tools as the CLI and MCP server.
+- Works offline: IBM Plex fonts (OFL) are bundled, nothing loads from a CDN.
+- English and Spanish, light and dark themes.
+
+See [docs/design.md](docs/design.md) for the design and security model.
+
 ## CLI
 
 ```sh
