@@ -15,5 +15,5 @@ Each requirement links to its issue (scope and acceptance criteria) and to the p
 | RF-009 | Decode failed transactions | [#10](https://github.com/habibjassir/solana-dx-mcp/issues/10) | [#20](https://github.com/habibjassir/solana-dx-mcp/pull/20) |
 | RF-010 | Inspect compute units | [#11](https://github.com/habibjassir/solana-dx-mcp/issues/11) | [#20](https://github.com/habibjassir/solana-dx-mcp/pull/20) |
 | RF-011 | Local validator via Docker | [#12](https://github.com/habibjassir/solana-dx-mcp/issues/12) | [#20](https://github.com/habibjassir/solana-dx-mcp/pull/20) |
-| RF-012 | Local web UI | [#13](https://github.com/habibjassir/solana-dx-mcp/issues/13) | |
+| RF-012 | Local web UI | [#13](https://github.com/habibjassir/solana-dx-mcp/issues/13) | [#21](https://github.com/habibjassir/solana-dx-mcp/pull/21) |
 | RF-013 | Real rent from the local validator | [#17](https://github.com/habibjassir/solana-dx-mcp/issues/17) | [#20](https://github.com/habibjassir/solana-dx-mcp/pull/20) |
