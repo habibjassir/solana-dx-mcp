@@ -17,3 +17,6 @@ Each requirement links to its issue (scope and acceptance criteria) and to the p
 | RF-011 | Local validator via Docker | [#12](https://github.com/habibjassir/solana-dx-mcp/issues/12) | [#20](https://github.com/habibjassir/solana-dx-mcp/pull/20) |
 | RF-012 | Local web UI | [#13](https://github.com/habibjassir/solana-dx-mcp/issues/13) | [#21](https://github.com/habibjassir/solana-dx-mcp/pull/21) |
 | RF-013 | Real rent from the local validator | [#17](https://github.com/habibjassir/solana-dx-mcp/issues/17) | [#20](https://github.com/habibjassir/solana-dx-mcp/pull/20) |
+| RF-014 | Decode `emit_cpi!` events | [#22](https://github.com/habibjassir/solana-dx-mcp/issues/22) | [#25](https://github.com/habibjassir/solana-dx-mcp/pull/25) |
+| RF-015 | PDA seeds read from on-chain account data | [#23](https://github.com/habibjassir/solana-dx-mcp/issues/23) | [#25](https://github.com/habibjassir/solana-dx-mcp/pull/25) |
+| RF-016 | Zero-copy account decoding and sizing | [#24](https://github.com/habibjassir/solana-dx-mcp/issues/24) | [#25](https://github.com/habibjassir/solana-dx-mcp/pull/25) |

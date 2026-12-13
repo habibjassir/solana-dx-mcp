@@ -609,17 +609,19 @@ function pdaCell(ctx, program, ixName, acc) {
       if (Object.keys(a).length > 0) input["args"] = a;
       if (Object.keys(b).length > 0) input["accounts"] = b;
       const data = await callData(ctx, "pda_from_idl", input);
-      /** @type {{ description: string, hex: string }[]} */
+      /** @type {{ description: string, hex: string, source?: string }[]} */
       const seeds = data.seeds ?? [];
+      const onchain = seeds.some((s) => s.source === "onchain");
       mount(
         root,
         h("div", null, addressEl(ctx, data.address, { link: true }), " ", badge("neutral", ctx.t("explorer.pda.bump", { bump: data.bump }))),
+        onchain ? h("p", { class: "muted" }, ctx.t("explorer.pda.onchainNote")) : null,
         seeds.length > 0
           ? h(
               "details",
               null,
               h("summary", null, ctx.t("explorer.pda.seeds")),
-              h("ol", null, seeds.map((s) => h("li", null, h("span", { class: "mono" }, s.description), " ", h("span", { class: "muted mono" }, s.hex === "" ? ctx.t("common.empty") : s.hex)))),
+              h("ol", null, seeds.map((s) => h("li", null, h("span", { class: "mono" }, s.description), s.source === "onchain" ? [" ", h("span", { class: "muted" }, ctx.t("explorer.pda.fromValidator"))] : null, " ", h("span", { class: "muted mono" }, s.hex === "" ? ctx.t("common.empty") : s.hex)))),
             )
           : null,
       );
@@ -768,6 +770,7 @@ export async function renderAccountType(container, { name, type }, ctx) {
       breadcrumb(ctx, name, typeName),
       h("h1", { class: "mono" }, typeName),
       docsBlock(entry.docs),
+      entry.serialization === "bytemuck" || entry.serialization === "bytemuckunsafe" ? h("p", null, badge("neutral", ctx.t("explorer.account.zeroCopy"))) : null,
       Array.isArray(entry.discriminator) ? h("p", { class: "muted" }, ctx.t("explorer.account.discriminator"), " ", h("span", { class: "mono" }, `[${entry.discriminator.join(", ")}]`)) : null,
       panel(
         ctx.t("explorer.account.fields"),
