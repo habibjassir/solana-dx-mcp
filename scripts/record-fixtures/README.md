@@ -24,7 +24,13 @@ Instruction data is built by hand (IDL discriminator + Borsh arguments).
 | `09-transfer-lamports.json` | `transfer_lamports(1000)` | success, CPI to System `Transfer` |
 | `10-system-transfer-insufficient.json` | System `Transfer` above the balance | System custom 1 |
 | `11-v0-lookup-table.json` | v0 + lookup table: `increment(7)` + `transfer_lamports(1)` | success, loaded writable + readonly |
-| `account-counter.json` | alice's `Counter` account after all cases | `count` 12 |
+| `12-increment-cpi-event.json` | `increment_cpi_event(3)` | success, `CounterIncremented` emitted by self-CPI (`emit_cpi!`) |
+| `13-create-note.json` | `create_note("hello")` for alice's counter | success, PDA seeded by `counter.authority` (an account field) |
+| `14-init-gauges.json` | `init_gauges()` | success, creates the zero-copy `Gauge` and `PackedGauge` |
+| `account-counter.json` | alice's `Counter` account after cases 01-11 (taken before case 12) | `count` 12 |
+| `account-note.json` | alice's `Note` account | `text` `"hello"` |
+| `account-gauge.json` | alice's zero-copy `Gauge` (`repr(C)`, implicit padding) | `kind` 7, `big` 2^100 + 3, `flags` 0x0102, `total` 123456789, `samples` [1..5], `last` -42 |
+| `account-packed-gauge.json` | alice's zero-copy `PackedGauge` (`repr(C, packed)`) | `kind` 9, `total` 42 |
 
 Failing cases are sent with `skipPreflight: true` so they land on chain.
 
