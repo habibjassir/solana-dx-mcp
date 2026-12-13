@@ -2,6 +2,8 @@
 
 solana-dx explains Solana transactions, accounts and program derived addresses for Anchor developers. It runs as an MCP server for AI assistants, as a command line tool (`solana-dx`) and as a local web UI. This guide covers what to expect, how to set it up, and how to use each part.
 
+Start here: [overview](overview.md), then [getting started](getting-started.md).
+
 | Page | What it covers |
 | --- | --- |
 | [Overview](overview.md) | What solana-dx does and does not do, requirements, platform notes and known limits |

@@ -3,7 +3,8 @@
 Task-oriented recipes. Every output below was captured from the example program in
 `examples/counter` running on a local validator (Agave 4.5.0, Anchor 1.0.2). Long signatures are
 shortened to `first4…last4`; the addresses are throwaway keys from that local run, so yours will
-differ. Commands are run from inside the Anchor workspace, so `--workspace` is omitted. Each recipe
+differ. Outputs are real but trimmed: timestamps and some note lines are omitted, and your addresses
+and numbers will differ. Commands are run from inside the Anchor workspace, so `--workspace` is omitted. Each recipe
 ends with the question you could ask Claude when the MCP server is connected, and the tool that
 answers it. See [tools.md](tools.md) for every tool and its options.
 
@@ -87,7 +88,9 @@ What to look at:
   [`pda idl`](#what-is-the-address-of-this-pda).
 - `Left` and `Right` are the two sides Anchor compared, read from the program log. For a seeds
   constraint, `Left` is the address you passed (the counter account) and `Right` is the address
-  derived from the seeds. They differ, which is the failure.
+  derived from the seeds. They differ, which is the failure. These lines appear only when Anchor
+  could compute the expected address. With some keys the seeds check fails before that point, and
+  the logs carry no `Left` or `Right` (and fewer compute units are used).
 
 Ask Claude: "List the failed transactions of the counter program and explain the latest one." The
 tools are `tx_failures` (the list) and `tx_explain` (one signature).

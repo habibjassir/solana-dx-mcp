@@ -279,7 +279,7 @@ solana-dx tx <signature> [--rpc-url <url>] [--workspace <workspace>]
 | `workspace` | string | no | Path to the Anchor workspace. |
 | `rpcUrl` | string (max 512) | no | JSON-RPC endpoint; local only. |
 
-Output: the explanation as text, plus the structured `signature`, `status`, `slot`, `fee`, `error`, `instructions` (with decoded arguments, named accounts, inner calls), `computeUnits`, `events`, `logs` and `warnings`. Writable and signer flags are as declared in the message; the runtime may demote some accounts. Events emitted with `emit_cpi!` are not decoded yet; only log-based events are. Large values and long outputs are cut and marked.
+Output: the explanation as text, plus the structured `signature`, `status`, `slot`, `fee`, `error`, `instructions` (with decoded arguments, named accounts, inner calls), `computeUnits`, `events`, `logs` and `warnings`. Writable and signer flags are as declared in the message; the runtime may demote some accounts. Events are decoded from the program log and, for `emit_cpi!`, from inner instruction data; each is marked "via CPI" or "from logs". Large values and long outputs are cut and marked.
 
 Errors you may see:
 

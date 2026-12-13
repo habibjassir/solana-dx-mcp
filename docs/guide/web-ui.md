@@ -12,7 +12,7 @@ The command starts a small server and prints a URL such as `http://127.0.0.1:484
 
 | Option | Effect |
 | --- | --- |
-| `--port <n>` | Listen on a fixed port instead of a free one |
+| `--port <n>` | Port on 127.0.0.1 (default 4848; 0 picks a free port) |
 | `--workspace <dir>` | Use the Anchor workspace in `<dir>` instead of the current directory |
 | `--no-open` | Print the URL and do not open a browser |
 
@@ -40,7 +40,7 @@ Select a program in the tree to see:
 
 ![Recent failures of the counter program, listed newest first with the raw error of each transaction](images/recent-failures.jpg)
 
-![An instruction of the counter program with its accounts and the program derived address computed from the IDL seeds](images/instruction-pda.jpg)
+![The increment instruction page with its accounts and a Derive form for the counter PDA, whose seeds include the authority address](images/instruction-pda.jpg)
 
 ## Transaction view
 

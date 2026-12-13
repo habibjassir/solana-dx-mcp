@@ -24,6 +24,8 @@ Run this from your Anchor workspace:
 claude mcp add solana-dx -- solana-dx-mcp
 ```
 
+By default `claude mcp add` registers the server for the current project directory.
+
 To register it from another directory, set the workspace:
 
 ```sh
@@ -56,7 +58,7 @@ Docker must be running. From your Anchor workspace:
 solana-dx validator
 ```
 
-This runs `solana-test-validator` in a container and preloads every workspace program that has a `target/deploy/<name>.so` file and a `[programs.localnet]` address in `Anchor.toml`. Run `anchor build` first. It never reads keypairs.
+This runs `solana-test-validator` in a container and preloads every workspace program that has a `target/deploy/<name>.so` file and a `[programs.localnet]` address in `Anchor.toml`. Run `anchor build` first. Programs built later need a validator restart, which resets the ledger. It never reads keypairs.
 
 - RPC is on `http://127.0.0.1:8899`, WebSocket on port 8900 and the faucet on 9900, all bound to `127.0.0.1`.
 - The ledger resets on every start.
@@ -84,7 +86,65 @@ solana-dx failures <program>
 solana-dx tx <signature>
 ```
 
-`programs` lists workspace programs and whether each has an IDL. `failures` lists recent failed transactions of a program, by workspace name or address. `tx` explains one transaction. Add `--json` to any command for machine-readable output. To try this without your own program, see `examples/counter` and [use cases](use-cases.md).
+`programs` lists workspace programs and whether each has an IDL. `failures` lists recent failed transactions of a program, by workspace name or address. `tx` explains one transaction. Add `--json` to any command for machine-readable output. With your own program you need your own transactions, sent by your tests or a client.
+
+### Try it with the example program
+
+To see an explained failure without a program of your own, use `examples/counter` (see [use cases](use-cases.md) for sample output). This path needs a checkout of this repository, Docker, and the [GitHub CLI](https://cli.github.com/) signed in (`gh auth login`). Run every command from the repository root. The program is built only in GitHub Actions (see [how it is built](../../examples/counter/README.md#how-it-is-built)).
+
+1. Download the program from the latest successful CI run. Artifacts expire 30 days after the run, so if the list is empty, run the `Example program` workflow again from the Actions tab.
+
+   ```sh
+   gh run list -R habibjassir/solana-dx-mcp --workflow example-program.yml --status success --limit 1
+   mkdir -p examples/counter/target/artifact examples/counter/target/deploy examples/counter/target/idl
+   gh run download <run-id> -R habibjassir/solana-dx-mcp -n counter-program -D examples/counter/target/artifact
+   cp examples/counter/target/artifact/target/deploy/counter.so examples/counter/target/deploy/
+   cp examples/counter/target/artifact/target/idl/counter.json examples/counter/target/idl/
+   ```
+
+   Replace `<run-id>` with the number in the `gh run list` output (the column before the duration). On PowerShell, use `New-Item -ItemType Directory -Force` for the folders and `Copy-Item` for the two copies.
+2. Start the validator with the program loaded, and wait until it answers:
+
+   ```sh
+   solana-dx validator --workspace examples/counter --detach --name solana-dx-example
+   until curl -s -X POST -H 'content-type: application/json' -d '{"jsonrpc":"2.0","id":1,"method":"getHealth"}' http://127.0.0.1:8899 | grep -q ok; do sleep 1; done
+   ```
+
+3. Send sample successful and failing transactions. A throwaway Node container shares the validator's network, installs `@solana/kit` inside itself, and writes the raw results to `examples/counter/target/samples` (the IDL goes in on stdin, and nothing is installed on your machine):
+
+   ```sh
+   mkdir -p examples/counter/target/samples
+   MSYS_NO_PATHCONV=1 docker run --rm -i --network container:solana-dx-example \
+     -v "$(pwd)/scripts/record-fixtures:/rec:ro" \
+     -v "$(pwd)/examples/counter/target/samples:/out" \
+     node:22-alpine sh -c 'cd /tmp && npm init -y >/dev/null && npm i --silent @solana/kit && cp /rec/record.mjs . && RPC_URL="http://$(hostname -i):8899" OUT_DIR=/out node record.mjs' \
+     < examples/counter/target/idl/counter.json
+   ```
+
+   `MSYS_NO_PATHCONV=1` stops Git Bash on Windows from rewriting the paths and does nothing elsewhere. On PowerShell, run the same command as:
+
+   ```powershell
+   New-Item -ItemType Directory -Force examples/counter/target/samples | Out-Null
+   Get-Content -Raw examples/counter/target/idl/counter.json | docker run --rm -i --network container:solana-dx-example `
+     -v "${PWD}/scripts/record-fixtures:/rec:ro" `
+     -v "${PWD}/examples/counter/target/samples:/out" `
+     node:22-alpine sh -c 'cd /tmp && npm init -y >/dev/null && npm i --silent @solana/kit && cp /rec/record.mjs . && RPC_URL="http://$(hostname -i):8899" OUT_DIR=/out node record.mjs'
+   ```
+
+4. Look at the failures, then explain one. Copy a signature from the `failures` output (or from `signatures` in any file in `examples/counter/target/samples`):
+
+   ```sh
+   solana-dx failures counter --workspace examples/counter
+   solana-dx tx <signature> --workspace examples/counter
+   ```
+
+5. Clean up:
+
+   ```sh
+   docker rm -f solana-dx-example
+   ```
+
+   This stops and removes the container, so the name can be reused. `docker stop solana-dx-example` only stops it.
 
 ## Configuration
 
