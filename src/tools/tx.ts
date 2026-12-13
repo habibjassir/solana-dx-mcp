@@ -1,8 +1,9 @@
 // Transaction tools: explain one transaction and list recent failures of a program (read-only RPC).
+import { capText } from "../anchor/borsh.ts";
 import type { DecodedValue } from "../anchor/decoded-types.ts";
 import { ToolInputError, ok } from "../mcp/types.ts";
 import type { ToolDefinition } from "../mcp/types.ts";
-import { getSignaturesForAddress, getTransaction } from "../rpc/client.ts";
+import { displayRpcUrl, getSignaturesForAddress, getTransaction } from "../rpc/client.ts";
 import { parsePubkey } from "../solana/pubkey.ts";
 import { parseTransactionError } from "../solana/tx-error.ts";
 import { explainTransaction } from "../solana/tx-explain.ts";
@@ -101,7 +102,7 @@ export const txExplainTool: ToolDefinition<{ signature: string; workspace?: stri
   name: "tx_explain",
   title: "Explain a transaction",
   description:
-    "Fetches a transaction by signature over read-only RPC and explains it: the error (instruction, program, custom code mapped to the IDL, Anchor or native program errors, Anchor account and Left/Right values), each instruction decoded with the workspace IDLs (arguments, named accounts with writable/signer flags, result, CPIs), compute units per instruction with a warning near the limit, Anchor events and the program log.",
+    "Fetches a transaction by signature over read-only RPC and explains it: the error (instruction, program, custom code mapped to the IDL, Anchor or native program errors, Anchor account and Left/Right values), each instruction decoded with the workspace IDLs (arguments, named accounts with writable/signer flags, result, CPIs), compute units per instruction with a warning near the limit, Anchor events and the program log. Writable/signer flags are as declared in the message (the runtime may demote some accounts). Events emitted with emit_cpi! (in inner instruction data) are not decoded yet; only log-based events are. Large values and long outputs are cut and marked.",
   inputSchema: {
     type: "object",
     properties: {
@@ -124,7 +125,7 @@ export const txExplainTool: ToolDefinition<{ signature: string; workspace?: stri
     const tx = await rpcCall(() => getTransaction(client, input.signature));
     if (tx === null) {
       throw new ToolInputError(
-        `Transaction not found: ${input.signature} at ${client.url} (local validators keep a limited history; it may have been reset)`,
+        `Transaction not found: ${input.signature} at ${displayRpcUrl(client.url)} (local validators keep a limited history; it may have been reset)`,
       );
     }
     const loaded = await loadWorkspaceIdls(ctx, input.workspace);
@@ -132,7 +133,16 @@ export const txExplainTool: ToolDefinition<{ signature: string; workspace?: stri
     for (const [address, p] of loaded) programs.set(address, { name: p.program.name, idl: p.idl });
     const explanation = explainTransaction(tx, programs);
     if (explanation.signature === "") explanation.signature = input.signature;
-    return ok(formatExplanation(explanation), explanation as unknown as Record<string, unknown>);
+    let text: string;
+    try {
+      text = formatExplanation(explanation);
+    } catch (err) {
+      explanation.warnings.push(`The text summary could not be built: ${err instanceof Error ? err.message : String(err)}`);
+      text = `Transaction ${explanation.signature}\n${explanation.warnings.map((w) => `warning: ${w}`).join("\n")}`;
+    }
+    const capped = capText(text);
+    if (capped.truncated) explanation.warnings.push("The text output was truncated; the structured result has the capped data");
+    return ok(capped.text, explanation as unknown as Record<string, unknown>);
   },
 };
 

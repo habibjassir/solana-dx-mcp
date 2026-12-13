@@ -8,6 +8,28 @@ import { base58Encode } from "../solana/base58.ts";
 /** Maximum nesting of compound values (and of type resolution) before decoding is refused. */
 export const MAX_DECODE_DEPTH = 64;
 
+/** Output limits: decoding still validates every byte, but only this much is kept in the result. */
+export const MAX_SHOWN_ELEMENTS = 1000;
+export const MAX_SHOWN_STRING_CHARS = 10_000;
+export const MAX_SHOWN_HEX_BYTES = 4096;
+/** Total array elements kept across one decode (guards nested vectors). */
+export const MAX_KEPT_ELEMENTS = 20_000;
+export const MAX_DECODED_ARGS = 100;
+/** Cap for human-readable tool text (about 256 KB). */
+export const MAX_TEXT_CHARS = 262_144;
+
+/** Cuts text to MAX_TEXT_CHARS and appends a truncation note. */
+export function capText(text: string, max: number = MAX_TEXT_CHARS): { text: string; truncated: boolean } {
+  if (text.length <= max) return { text, truncated: false };
+  return { text: `${text.slice(0, max)}\n... output truncated (${text.length - max} more character(s)) ...\n`, truncated: true };
+}
+
+/** Sets an own enumerable property even for keys such as "__proto__". */
+export function setOwn(target: Record<string, DecodedValue>, key: string, value: DecodedValue): void {
+  Object.defineProperty(target, key, { value, enumerable: true, writable: true, configurable: true });
+}
+
+export const TRUNCATED_WARNING = "some values were cut to keep the output small (see the \u2026 markers)";
 export const ZERO_COPY_WARNING = "zero-copy account layout is not decoded yet";
 
 /** Raised when bytes do not match the IDL layout. The message names the field path and byte offset. */
@@ -48,6 +70,12 @@ function toHex(bytes: Uint8Array): string {
   return out;
 }
 
+/** Hex of at most MAX_SHOWN_HEX_BYTES bytes, with a marker when cut. */
+function shownHex(bytes: Uint8Array): string {
+  if (bytes.length <= MAX_SHOWN_HEX_BYTES) return toHex(bytes);
+  return `${toHex(bytes.subarray(0, MAX_SHOWN_HEX_BYTES))}\u2026 ${bytes.length - MAX_SHOWN_HEX_BYTES} more byte(s)`;
+}
+
 function join(base: string, part: string): string {
   return base === "" ? part : `${base}.${part}`;
 }
@@ -66,6 +94,9 @@ class Decoder {
   private readonly view: DataView;
   offset: number;
   private depth = 0;
+  private kept = 0;
+  /** True once any value was cut by an output limit. */
+  truncated = false;
 
   constructor(idl: Idl, bytes: Uint8Array, offset: number) {
     this.types = new Map((idl.types ?? []).map((t) => [t.name, t]));
@@ -162,7 +193,7 @@ class Decoder {
   }
 
   /** Smallest number of bytes a value of this type can occupy (used to reject impossible counts early). */
-  minSize(type: IdlType, env: GenericEnv, path: string, level = 0): number {
+  minSize(type: IdlType, env: GenericEnv, path: string, level = 0, visiting: Set<string> = new Set()): number {
     if (level > MAX_DECODE_DEPTH) this.fail(`Maximum nesting depth ${MAX_DECODE_DEPTH} exceeded`, path);
     if (typeof type === "string") {
       if (type === "string" || type === "bytes") return 4;
@@ -173,28 +204,57 @@ class Decoder {
     if ("vec" in type) return 4;
     if ("array" in type) {
       const n = this.arrayLength(type.array[1], env, path);
-      const m = this.minSize(type.array[0], env, path, level + 1);
+      const m = this.minSize(type.array[0], env, path, level + 1, visiting);
       return n * m;
     }
     if ("generic" in type) {
       const t = env.types.get(type.generic);
       if (!t) this.fail(`Unresolved generic type "${type.generic}"`, path);
-      return this.minSize(t, EMPTY_ENV, path, level + 1);
+      return this.minSize(t, EMPTY_ENV, path, level + 1, visiting);
     }
-    const def = this.typeDef(type.defined.name, path);
+    const name = type.defined.name;
+    const def = this.typeDef(name, path);
+    // A recursive reference can only be reached through a non-recursive alternative of the enclosing
+    // type, so it contributes at least one byte (an enum tag).
+    if (visiting.has(name)) return 1;
     const inner = this.bind(def, type.defined.generics ?? [], env, path);
     const ty = def.type;
     const fieldsMin = (fields: IdlDefinedFields | undefined): number => {
       let total = 0;
-      for (const f of fields ?? []) total += this.minSize(isField(f) ? f.type : (f as IdlType), inner, path, level + 1);
+      for (const f of fields ?? []) total += this.minSize(isField(f) ? f.type : (f as IdlType), inner, path, level + 1, visiting);
       return total;
     };
-    if (ty.kind === "struct") return fieldsMin(ty.fields);
-    if (ty.kind === "enum") {
-      if (ty.variants.length === 0) return 1;
-      return 1 + Math.min(...ty.variants.map((v) => fieldsMin(v.fields)));
+    visiting.add(name);
+    try {
+      if (ty.kind === "struct") return fieldsMin(ty.fields);
+      if (ty.kind === "enum") {
+        if (ty.variants.length === 0) return 1;
+        return 1 + Math.min(...ty.variants.map((v) => fieldsMin(v.fields)));
+      }
+      return this.minSize(ty.alias, inner, path, level + 1, visiting);
+    } finally {
+      visiting.delete(name);
     }
-    return this.minSize(ty.alias, inner, path, level + 1);
+  }
+
+  /** Collects decoded elements; only the first ones are kept, the rest are decoded (validated) and counted. */
+  private collect(len: number, decodeAt: (i: number) => DecodedValue): DecodedValue[] {
+    const out: DecodedValue[] = [];
+    let omitted = 0;
+    for (let i = 0; i < len; i++) {
+      const value = decodeAt(i);
+      if (out.length < MAX_SHOWN_ELEMENTS && this.kept < MAX_KEPT_ELEMENTS) {
+        out.push(value);
+        this.kept++;
+      } else {
+        omitted++;
+      }
+    }
+    if (omitted > 0) {
+      this.truncated = true;
+      out.push(`\u2026 ${omitted} more element(s)`);
+    }
+    return out;
   }
 
   decode(type: IdlType, path: string, env: GenericEnv): DecodedValue {
@@ -230,28 +290,24 @@ class Decoder {
         const inner = this.substitute(type.vec, env);
         if (isU8(inner)) {
           if (len > this.remaining) this.fail(`Vec<u8> length ${len} exceeds the ${this.remaining} remaining byte(s)`, path, start);
-          return toHex(this.take(len, "Vec<u8>", path));
+          return this.hex(this.take(len, "Vec<u8>", path));
         }
         const min = Math.max(1, this.minSize(inner, EMPTY_ENV, path));
         if (len * min > this.remaining) {
           this.fail(`Vec length ${len} cannot fit in the ${this.remaining} remaining byte(s)`, path, start);
         }
-        const out: DecodedValue[] = [];
-        for (let i = 0; i < len; i++) out.push(this.decode(inner, `${path}[${i}]`, EMPTY_ENV));
-        return out;
+        return this.collect(len, (i) => this.decode(inner, `${path}[${i}]`, EMPTY_ENV));
       }
       if ("array" in type) {
         const [rawInner, rawLen] = type.array;
         const len = this.arrayLength(rawLen, env, path);
         const inner = this.substitute(rawInner, env);
-        if (isU8(inner)) return toHex(this.take(len, `[u8; ${len}]`, path));
+        if (isU8(inner)) return this.hex(this.take(len, `[u8; ${len}]`, path));
         const min = this.minSize(inner, EMPTY_ENV, path);
         if (len * min > this.remaining || (min === 0 && len > this.remaining)) {
           this.fail(`Array of ${len} element(s) cannot fit in the ${this.remaining} remaining byte(s)`, path);
         }
-        const out: DecodedValue[] = [];
-        for (let i = 0; i < len; i++) out.push(this.decode(inner, `${path}[${i}]`, EMPTY_ENV));
-        return out;
+        return this.collect(len, (i) => this.decode(inner, `${path}[${i}]`, EMPTY_ENV));
       }
       return this.defined(type.defined.name, type.defined.generics ?? [], path, env);
     } finally {
@@ -270,16 +326,23 @@ class Decoder {
       const variant = ty.variants[index];
       if (!variant) this.fail(`Invalid variant index ${index} for enum "${name}" (${ty.variants.length} variant(s))`, path, start);
       if (!variant.fields || variant.fields.length === 0) return variant.name;
-      return { [variant.name]: this.fields(variant.fields, join(path, variant.name), inner) };
+      const wrapped: Record<string, DecodedValue> = {};
+      setOwn(wrapped, variant.name, this.fields(variant.fields, join(path, variant.name), inner));
+      return wrapped;
     }
     return this.decode(ty.alias, path, inner);
+  }
+
+  private hex(bytes: Uint8Array): string {
+    if (bytes.length > MAX_SHOWN_HEX_BYTES) this.truncated = true;
+    return shownHex(bytes);
   }
 
   private fields(fields: IdlDefinedFields | undefined, path: string, env: GenericEnv): DecodedValue {
     const list = fields ?? [];
     if (list.length > 0 && list.every(isField)) {
       const out: { [key: string]: DecodedValue } = {};
-      for (const f of list as { name: string; type: IdlType }[]) out[f.name] = this.decode(f.type, join(path, f.name), env);
+      for (const f of list as { name: string; type: IdlType }[]) setOwn(out, f.name, this.decode(f.type, join(path, f.name), env));
       return out;
     }
     if (list.length === 0) return {};
@@ -313,9 +376,14 @@ class Decoder {
           this.fail(`${type === "string" ? "String" : "Bytes"} length ${len} exceeds the ${this.remaining} remaining byte(s)`, path, start);
         }
         const raw = this.take(len, type, path);
-        if (type === "bytes") return toHex(raw);
+        if (type === "bytes") return this.hex(raw);
         try {
-          return utf8.decode(raw);
+          const text = utf8.decode(raw);
+          if (text.length > MAX_SHOWN_STRING_CHARS) {
+            this.truncated = true;
+            return `${text.slice(0, MAX_SHOWN_STRING_CHARS)}\u2026 ${text.length - MAX_SHOWN_STRING_CHARS} more character(s)`;
+          }
+          return text;
         } catch {
           return this.fail("Invalid UTF-8 in string", path, start);
         }
@@ -380,7 +448,8 @@ export function decodeAccountData(idl: Idl, data: Uint8Array): DecodedAccount | 
     return { account: account.name, value: null, extraBytes: 0, warnings: [`custom serialization "${ser.custom}" is not decoded`] };
   }
   const value = d.defined(account.name, [], account.name, EMPTY_ENV);
-  return { account: account.name, value, extraBytes: data.length - d.offset, warnings: [] };
+  const warnings = d.truncated ? [TRUNCATED_WARNING] : [];
+  return { account: account.name, value, extraBytes: data.length - d.offset, warnings };
 }
 
 /** Identifies an instruction by discriminator and decodes its arguments in order. Null when none matches. */
@@ -389,10 +458,17 @@ export function decodeInstructionData(idl: Idl, data: Uint8Array): DecodedInstru
   if (!ix) return null;
   const d = new Decoder(idl, data, ix.discriminator.length);
   const args: Record<string, DecodedValue> = {};
-  for (const arg of ix.args) args[arg.name] = d.decode(arg.type, join(ix.name, arg.name), EMPTY_ENV);
   const warnings: string[] = [];
+  let shown = 0;
+  for (const arg of ix.args) {
+    const value = d.decode(arg.type, join(ix.name, arg.name), EMPTY_ENV);
+    if (shown < MAX_DECODED_ARGS) setOwn(args, arg.name, value);
+    shown++;
+  }
+  if (shown > MAX_DECODED_ARGS) warnings.push(`${shown - MAX_DECODED_ARGS} more argument(s) not shown`);
   const extra = data.length - d.offset;
   if (extra > 0) warnings.push(`${extra} trailing byte(s) after instruction arguments`);
+  if (d.truncated) warnings.push(TRUNCATED_WARNING);
   return { instruction: ix.name, args, warnings };
 }
 

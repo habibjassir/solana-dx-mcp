@@ -278,3 +278,20 @@ test("parseAnchorErrorLine variants", () => {
   assert.equal(parseAnchorErrorLine("Program log: Instruction: Initialize"), null);
   assert.equal(parseAnchorErrorLine(""), null);
 });
+
+test("20000 nested invokes are flattened beyond depth 64 without throwing", () => {
+  const lines: string[] = [];
+  for (let d = 1; d <= 20_000; d++) lines.push(`Program ${PROG} invoke [${d}]`);
+  for (let d = 20_000; d >= 1; d--) lines.push(`Program ${PROG} success`);
+  const parsed = parseLogs(lines);
+  let depth = 0;
+  let f = parsed.frames[0];
+  while (f) {
+    depth++;
+    f = f.children[0];
+  }
+  assert.equal(depth, 64);
+  assert.equal(parsed.frames[0]?.result, "success");
+  assert.equal(parsed.unparsed.length, 1);
+  assert.match(parsed.unparsed[0] ?? "", /19936 invocation\(s\) nested deeper than 64/);
+});

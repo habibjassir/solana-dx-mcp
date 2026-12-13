@@ -172,3 +172,10 @@ test("tx_failures: unknown program and RPC down are input errors", async () => {
     (err: unknown) => err instanceof ToolInputError && /Cannot reach/.test(err.message),
   );
 });
+
+test("tx_explain: not found never prints the RPC path or query", async () => {
+  await assert.rejects(
+    () => txExplainTool.handler({ signature: "1".repeat(64), rpcUrl: `${rpcUrl}/secret-key?token=abc` }, ctx),
+    (err: unknown) => err instanceof ToolInputError && !/secret-key|token=abc/.test(err.message),
+  );
+});

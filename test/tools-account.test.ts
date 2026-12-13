@@ -271,3 +271,29 @@ test("Without a workspace the owner of an Anchor account is shown raw", async ()
   assert.equal("ownerName" in s, false);
   assert.ok("raw" in s);
 });
+
+test("a malformed RPC account is an input error, not a TypeError", async () => {
+  const bad = http.createServer((req, res) => {
+    req.resume();
+    req.on("end", () => {
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify({ jsonrpc: "2.0", id: 1, result: { context: { slot: 1 }, value: { lamports: -1, owner: "x", data: [], executable: false } } }));
+    });
+  });
+  await new Promise<void>((resolve) => bad.listen(0, "127.0.0.1", resolve));
+  const url = `http://127.0.0.1:${(bad.address() as AddressInfo).port}`;
+  try {
+    await assert.rejects(
+      () => accountDecodeTool.handler({ address: addr(10), rpcUrl: url, workspace }, ctx),
+      (err: unknown) => err instanceof ToolInputError && /unexpected RPC response/.test(err.message),
+    );
+  } finally {
+    await new Promise<void>((resolve) => bad.close(() => resolve()));
+  }
+});
+
+test("a missing account does not print the RPC path or query", async () => {
+  const r = await run(addr(77), { rpcUrl: `${rpcUrl}/secret-key?token=abc` }).catch((e: unknown) => e);
+  const msg = r instanceof Error ? r.message : text(r as ToolResult);
+  assert.doesNotMatch(msg, /secret-key|token=abc/);
+});

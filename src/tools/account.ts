@@ -1,9 +1,10 @@
 // account_decode: fetch an account over RPC and decode it (workspace Anchor IDL, SPL Token, or raw bytes).
-import { BorshDecodeError, decodeAccountData } from "../anchor/borsh.ts";
+import { BorshDecodeError, capText, decodeAccountData } from "../anchor/borsh.ts";
 import type { DecodedValue } from "../anchor/decoded-types.ts";
-import { ok } from "../mcp/types.ts";
+import { ToolInputError, ok } from "../mcp/types.ts";
 import type { ToolDefinition } from "../mcp/types.ts";
-import { getAccountInfo, getMinimumBalanceForRentExemption } from "../rpc/client.ts";
+import { displayRpcUrl, getAccountInfo, getMinimumBalanceForRentExemption } from "../rpc/client.ts";
+import type { RpcAccountInfo } from "../rpc/types.ts";
 import { KNOWN_PROGRAMS, TOKEN_2022_PROGRAM_ID, TOKEN_PROGRAM_ID } from "../solana/program-errors.ts";
 import { parsePubkey } from "../solana/pubkey.ts";
 import { lamportsToSol } from "../solana/rent.ts";
@@ -22,6 +23,33 @@ export const RAW_PREVIEW_BYTES = 256;
 type Decoded =
   | { kind: "anchor"; program: string; account: string; value: DecodedValue; extraBytes: number; warnings: string[] }
   | { kind: "spl-token-mint" | "spl-token-account"; value: Record<string, DecodedValue> };
+
+function badResponse(why: string): never {
+  throw new ToolInputError(`unexpected RPC response: ${why}`);
+}
+
+const isCount = (v: unknown): v is number => typeof v === "number" && Number.isSafeInteger(v) && v >= 0;
+
+/** Checks the shape of an account returned by RPC before any of it is trusted. */
+export function validateAccountInfo(raw: unknown): RpcAccountInfo {
+  if (typeof raw !== "object" || raw === null) return badResponse("account is not an object");
+  const info = raw as Record<string, unknown>;
+  const data = info["data"];
+  if (!Array.isArray(data) || data.length !== 2 || typeof data[0] !== "string" || data[1] !== "base64") {
+    return badResponse('account data is not a [base64 string, "base64"] pair');
+  }
+  if (!isCount(info["lamports"])) return badResponse("lamports is not a non-negative safe integer");
+  if (info["space"] !== undefined && !isCount(info["space"])) return badResponse("space is not a non-negative safe integer");
+  const owner = info["owner"];
+  if (typeof owner !== "string") return badResponse("owner is not a string");
+  try {
+    parsePubkey(owner);
+  } catch {
+    return badResponse("owner is not a valid address");
+  }
+  if (typeof info["executable"] !== "boolean") return badResponse("executable is not a boolean");
+  return raw as RpcAccountInfo;
+}
 
 function toHex(bytes: Uint8Array): string {
   return Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString("hex");
@@ -103,10 +131,12 @@ export const accountDecodeTool: ToolDefinition<AccountDecodeInput> = {
     const address = input.address.trim();
     await asInputErrors(() => parsePubkey(address));
     const rpc = await rpcFromContext(ctx, input.rpcUrl);
-    const { slot, value: info } = await rpcCall(() => getAccountInfo(rpc, address));
+    const { slot, value: rawInfo } = await rpcCall(() => getAccountInfo(rpc, address));
+    const shownUrl = displayRpcUrl(rpc.url);
+    const info = rawInfo === null ? null : validateAccountInfo(rawInfo);
 
     if (info === null) {
-      const text = `Account ${address} not found at slot ${slot} (${rpc.url}).\n`;
+      const text = `Account ${address} not found at slot ${slot} (${shownUrl}).\n`;
       return ok(text, { address, slot, exists: false });
     }
 
@@ -138,8 +168,9 @@ export const accountDecodeTool: ToolDefinition<AccountDecodeInput> = {
           notes.push(`no account discriminator of the ${workspaceProgram.program.name} IDL matches the data`);
         }
       } catch (err) {
-        if (!(err instanceof BorshDecodeError)) throw err;
-        notes.push(`the data does not match the ${workspaceProgram.program.name} IDL layout: ${err.message}`);
+        const reason = err instanceof Error ? err.message : String(err);
+        const prefix = err instanceof BorshDecodeError ? "the data does not match" : "the data could not be decoded with";
+        notes.push(`${prefix} the ${workspaceProgram.program.name} IDL layout: ${reason}`);
       }
     }
     if (!decoded && !info.executable) decoded = decodeSplToken(info.owner, data);
@@ -193,7 +224,9 @@ export const accountDecodeTool: ToolDefinition<AccountDecodeInput> = {
     }
     if (notes.length > 0) structured["notes"] = notes;
     for (const note of notes) lines.push(`note: ${note}`);
-    return ok(`${lines.join("\n")}\n`, structured);
+    const capped = capText(`${lines.join("\n")}\n`);
+    if (capped.truncated) structured["textTruncated"] = true;
+    return ok(capped.text, structured);
   },
 };
 

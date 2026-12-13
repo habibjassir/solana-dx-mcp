@@ -1,5 +1,12 @@
 // Transaction explanation: accounts, decoded instructions, error, compute units and events.
 // Pure (no I/O) and never throws for malformed data: problems become warnings.
+//
+// Limits and caveats:
+// - Writable/signer flags are derived from the message header as declared; the runtime may demote some
+//   accounts (for example reserved keys or the loader), so they can differ from what was enforced.
+// - Events emitted through emit_cpi! travel in inner instruction data, not in "Program data:" logs;
+//   they are not decoded yet. Only log-based events (emit!) are.
+// - Output is capped: events (MAX_EVENTS), warnings (MAX_WARNINGS) and log lines (MAX_LOG_LINES).
 
 import { decodeEventData, decodeInstructionData } from "../anchor/borsh.ts";
 import type { DecodedValue } from "../anchor/decoded-types.ts";
@@ -97,6 +104,8 @@ export interface TxExplanation {
 }
 
 export const MAX_LOG_LINES = 400;
+export const MAX_EVENTS = 100;
+export const MAX_WARNINGS = 50;
 /** A frame is "near the limit" when it consumed at least this share of its budget. */
 export const NEAR_LIMIT_RATIO = 0.9;
 
@@ -206,20 +215,40 @@ function capLogs(logs: string[]): string[] {
   return [...logs.slice(0, head), `... ${omitted} log line(s) omitted ...`, ...logs.slice(logs.length - tail)];
 }
 
+/** Visits frames in pre-order without recursion (log input can nest arbitrarily). */
 function walkFrames(frames: readonly InvocationFrame[], fn: (f: InvocationFrame) => void): void {
-  for (const f of frames) {
+  const stack: InvocationFrame[] = [];
+  for (let i = frames.length - 1; i >= 0; i--) {
+    const f = frames[i];
+    if (f) stack.push(f);
+  }
+  while (stack.length > 0) {
+    const f = stack.pop();
+    if (!f) break;
     fn(f);
-    walkFrames(f.children, fn);
+    for (let i = f.children.length - 1; i >= 0; i--) {
+      const c = f.children[i];
+      if (c) stack.push(c);
+    }
   }
 }
 
-/** Deepest failed frame inside `frame` (the frame itself when no child failed). */
+/** Deepest failed frame inside `frame` (first failed frame in post-order; undefined when none failed). */
 function deepestFailed(frame: InvocationFrame): InvocationFrame | undefined {
-  for (const child of frame.children) {
-    const found = deepestFailed(child);
-    if (found) return found;
+  const stack: { frame: InvocationFrame; next: number }[] = [{ frame, next: 0 }];
+  while (stack.length > 0) {
+    const top = stack[stack.length - 1];
+    if (!top) break;
+    const child = top.frame.children[top.next];
+    if (child) {
+      top.next++;
+      stack.push({ frame: child, next: 0 });
+      continue;
+    }
+    if (top.frame.result === "failed") return top.frame;
+    stack.pop();
   }
-  return frame.result === "failed" ? frame : undefined;
+  return undefined;
 }
 
 function findAnchorError(frame: InvocationFrame): AnchorErrorLog | undefined {
@@ -284,7 +313,34 @@ function decodeIx(
   }
 }
 
+/** Never throws: an unexpected failure becomes a minimal explanation with a warning. */
 export function explainTransaction(tx: RpcTransaction, programs: ReadonlyMap<string, TxProgramInfo>): TxExplanation {
+  let out: TxExplanation;
+  try {
+    out = explainUnchecked(tx, programs);
+  } catch (err) {
+    out = {
+      signature: "",
+      slot: 0,
+      blockTime: null,
+      version: "legacy",
+      status: "success",
+      fee: 0,
+      computeUnits: { consumed: null, perInstruction: [] },
+      instructions: [],
+      events: [],
+      logs: [],
+      warnings: [`The transaction could not be explained: ${err instanceof Error ? err.message : String(err)}`],
+    };
+  }
+  if (out.warnings.length > MAX_WARNINGS) {
+    const extra = out.warnings.length - MAX_WARNINGS;
+    out.warnings = [...out.warnings.slice(0, MAX_WARNINGS), `... ${extra} more warning(s) omitted`];
+  }
+  return out;
+}
+
+function explainUnchecked(tx: RpcTransaction, programs: ReadonlyMap<string, TxProgramInfo>): TxExplanation {
   const warnings: string[] = [];
   const root: Record<string, unknown> = isRecord(tx) ? (tx as unknown as Record<string, unknown>) : {};
   const transaction = isRecord(root["transaction"]) ? root["transaction"] : {};
@@ -330,6 +386,7 @@ export function explainTransaction(tx: RpcTransaction, programs: ReadonlyMap<str
   // Logs.
   const rawLogs = meta ? asArray<unknown>(meta["logMessages"]).map((l) => (typeof l === "string" ? l : String(l))) : [];
   const parsed = parseLogs(rawLogs);
+  for (const note of parsed.unparsed) if (/nested deeper than/.test(note)) warnings.push(note);
   if (parsed.truncated) warnings.push("Program log was truncated by the validator; later frames may be missing");
   const topFrames = parsed.frames.filter((f) => f.depth === 1);
 
@@ -460,10 +517,15 @@ export function explainTransaction(tx: RpcTransaction, programs: ReadonlyMap<str
 
   // Events: "Program data:" payloads of frames whose program has an IDL.
   const events: TxEvent[] = [];
+  let omittedEvents = 0;
   walkFrames(parsed.frames, (frame) => {
     const info = programs.get(frame.programId);
     if (!info) return;
     for (const chunk of frame.data) {
+      if (events.length >= MAX_EVENTS) {
+        omittedEvents++;
+        continue;
+      }
       try {
         const bytes = Uint8Array.from(Buffer.from(chunk, "base64"));
         const decoded = decodeEventData(info.idl, bytes);
@@ -474,6 +536,8 @@ export function explainTransaction(tx: RpcTransaction, programs: ReadonlyMap<str
       }
     }
   });
+
+  if (omittedEvents > 0) warnings.push(`${omittedEvents} more event payload(s) not decoded (limit ${MAX_EVENTS})`);
 
   const out: TxExplanation = {
     signature: typeof signature === "string" ? signature : "",

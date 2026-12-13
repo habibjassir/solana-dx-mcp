@@ -47,6 +47,9 @@ export function parseAnchorErrorLine(line: string): Partial<AnchorErrorLog> | nu
   return out;
 }
 
+/** Invocations nested deeper than this are not tracked (the runtime limit is 5; this only guards hostile input). */
+export const MAX_INVOKE_DEPTH = 64;
+
 interface FrameState {
   frame: InvocationFrame;
   /** Set after a bare "Left:" / "Right:" line: the next log message is that value. */
@@ -59,6 +62,10 @@ export function parseLogs(logs: readonly string[]): ParsedLogs {
   let truncated = false;
   const stack: FrameState[] = [];
   let topLevelCount = 0;
+  // Program ids of invocations deeper than MAX_INVOKE_DEPTH, so their closing lines are not matched to ancestors.
+  const overflow: string[] = [];
+  let overflowMarker = -1;
+  let overflowCount = 0;
 
   const findOpen = (programId: string): number => {
     for (let i = stack.length - 1; i >= 0; i--) {
@@ -106,6 +113,7 @@ export function parseLogs(logs: readonly string[]): ParsedLogs {
 
     let m = RETURN_RE.exec(line);
     if (m) {
+      if (overflow.length > 0 && overflow[overflow.length - 1] === m[1]) continue;
       const idx = findOpen(m[1] ?? "");
       const state = idx >= 0 ? stack[idx] : undefined;
       if (state) state.frame.returnData = m[2] ?? "";
@@ -119,6 +127,16 @@ export function parseLogs(logs: readonly string[]): ParsedLogs {
     if (m) {
       const programId = m[1] ?? "";
       const depth = Number(m[2]);
+      if (depth > MAX_INVOKE_DEPTH) {
+        overflow.push(programId);
+        overflowCount++;
+        if (overflowMarker < 0) {
+          overflowMarker = unparsed.length;
+          unparsed.push("");
+        }
+        continue;
+      }
+      overflow.length = 0;
       // Frames left open at the same or deeper level never logged their closing line.
       while (stack.length > 0 && (stack[stack.length - 1]?.frame.depth ?? 0) >= depth) stack.pop();
       const parent = stack[stack.length - 1];
@@ -147,6 +165,7 @@ export function parseLogs(logs: readonly string[]): ParsedLogs {
 
     m = CONSUMED_RE.exec(line);
     if (m) {
+      if (overflow.length > 0 && overflow[overflow.length - 1] === m[1]) continue;
       const idx = findOpen(m[1] ?? "");
       const state = idx >= 0 ? stack[idx] : undefined;
       if (state) {
@@ -160,6 +179,10 @@ export function parseLogs(logs: readonly string[]): ParsedLogs {
 
     m = SUCCESS_RE.exec(line);
     if (m) {
+      if (overflow.length > 0 && overflow[overflow.length - 1] === m[1]) {
+        overflow.pop();
+        continue;
+      }
       const idx = findOpen(m[1] ?? "");
       const state = idx >= 0 ? stack[idx] : undefined;
       if (state) {
@@ -173,6 +196,10 @@ export function parseLogs(logs: readonly string[]): ParsedLogs {
 
     m = FAILED_RE.exec(line);
     if (m) {
+      if (overflow.length > 0 && overflow[overflow.length - 1] === m[1]) {
+        overflow.pop();
+        continue;
+      }
       const idx = findOpen(m[1] ?? "");
       const state = idx >= 0 ? stack[idx] : undefined;
       if (state) {
@@ -188,6 +215,9 @@ export function parseLogs(logs: readonly string[]): ParsedLogs {
     unparsed.push(raw);
   }
 
+  if (overflowMarker >= 0) {
+    unparsed[overflowMarker] = `${overflowCount} invocation(s) nested deeper than ${MAX_INVOKE_DEPTH} levels were ignored`;
+  }
   return { frames, truncated, unparsed };
 }
 

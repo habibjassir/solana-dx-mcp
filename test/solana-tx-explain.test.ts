@@ -225,3 +225,31 @@ test("logs are capped with a marker", () => {
   assert.ok(x.logs.some((l) => /log line\(s\) omitted/.test(l)));
   assert.equal(x.logs.at(-1), "Program log: line 999");
 });
+
+test("explainTransaction never throws on 20000 nested invokes", () => {
+  const tx = load("anchor-has-one-failed");
+  const logs: string[] = [];
+  for (let d = 1; d <= 20_000; d++) logs.push(`Program ${COUNTER} invoke [${d}]`);
+  logs.push(`Program ${COUNTER} failed: custom program error: 0x7d1`);
+  const t = tx as unknown as { meta: { logMessages: string[] } };
+  t.meta.logMessages = logs;
+  const x = explainTransaction(tx, programs);
+  jsonSafe(x);
+  assert.ok(x.warnings.some((w) => /nested deeper than 64/.test(w)));
+});
+
+test("warnings and events are capped", () => {
+  const tx = load("anchor-has-one-failed");
+  const t = tx as unknown as { transaction: { message: { instructions: unknown[] } } };
+  const ix = t.transaction.message.instructions[0];
+  t.transaction.message.instructions = Array.from({ length: 120 }, () => ({ ...(ix as object), data: "!!!" }));
+  const x = explainTransaction(tx, programs);
+  assert.equal(x.warnings.length, 51);
+  assert.match(x.warnings[50] ?? "", /more warning\(s\) omitted/);
+});
+
+test("garbage input yields an explanation with warnings instead of throwing", () => {
+  const x = explainTransaction(null as unknown as RpcTransaction, programs);
+  jsonSafe(x);
+  assert.ok(x.warnings.length > 0);
+});

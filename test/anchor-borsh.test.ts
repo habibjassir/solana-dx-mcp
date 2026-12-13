@@ -433,3 +433,82 @@ test("decoded values survive a JSON round-trip", () => {
   roundTrip(value);
   roundTrip(dec("i128", enc().uint(-1n, 16).done()).value);
 });
+
+// --- remediation: output caps, recursion, prototype keys ----------------------------------------
+
+const RECURSIVE = idlWith([
+  {
+    name: "E",
+    type: {
+      kind: "enum",
+      variants: [
+        { name: "Lit", fields: ["u64"] },
+        { name: "Add", fields: [{ defined: { name: "E" } }, { defined: { name: "E" } }] },
+      ],
+    },
+  },
+]);
+
+test("recursive enum inside Vec decodes valid nested data", () => {
+  const bytes = enc()
+    .u32(2)
+    .u8(1).u8(0).u64(1).u8(0).u64(2) // Add(Lit(1), Lit(2))
+    .u8(0).u64(3) // Lit(3)
+    .done();
+  const { value } = dec({ vec: { defined: { name: "E" } } }, bytes, RECURSIVE);
+  assert.deepEqual(value, [{ Add: [{ Lit: ["1"] }, { Lit: ["2"] }] }, { Lit: ["3"] }]);
+});
+
+test("recursive enum keeps the hostile-length protection", () => {
+  const bytes = enc().u32(0xffffffff).u8(0).u64(1).done();
+  throwsDecode(() => dec({ vec: { defined: { name: "E" } } }, bytes, RECURSIVE), /cannot fit/);
+});
+
+test("Vec elements are capped with a marker and a warning-free decode of the rest", () => {
+  const e = enc().u32(1500);
+  for (let i = 0; i < 1500; i++) e.u32(i);
+  const { value, offset } = dec({ vec: "u32" }, e.done());
+  assert.ok(Array.isArray(value));
+  assert.equal(value.length, 1001);
+  assert.equal(value[999], 999);
+  assert.equal(value[1000], "\u2026 500 more element(s)");
+  assert.equal(offset, 4 + 1500 * 4);
+  assert.deepEqual(JSON.parse(JSON.stringify(value)), value);
+});
+
+test("long strings and byte vectors are cut with a marker", () => {
+  const long = "x".repeat(12_000);
+  const s = dec("string", enc().str(long).done()).value as string;
+  assert.equal(s.length, 10_000 + "\u2026 2000 more character(s)".length);
+  assert.ok(s.endsWith("\u2026 2000 more character(s)"));
+  const bytes = enc().u32(5000).raw(new Uint8Array(5000)).done();
+  const hex = dec("bytes", bytes).value as string;
+  assert.ok(hex.endsWith("\u2026 904 more byte(s)"));
+  assert.equal(hex.indexOf("\u2026"), 8192);
+});
+
+test("truncation is reported as a warning for instructions and accounts", () => {
+  const idl = idlWith([], {
+    instructions: [{ name: "big", discriminator: [1], accounts: [], args: [{ name: "v", type: { vec: "u32" } }] }],
+  });
+  const e = enc().u8(1).u32(1200);
+  for (let i = 0; i < 1200; i++) e.u32(i);
+  const r = decodeInstructionData(idl, e.done());
+  assert.ok(r);
+  assert.ok(r.warnings.some((w) => /cut/.test(w)));
+});
+
+test("a field named __proto__ is kept as an own key without touching the prototype", () => {
+  const idl = idlWith([{ name: "P", type: { kind: "struct", fields: [{ name: "__proto__", type: "u8" }, { name: "x", type: "u8" }] } }]);
+  const { value } = dec({ defined: { name: "P" } }, Uint8Array.from([7, 8]), idl);
+  assert.ok(value !== null && typeof value === "object" && !Array.isArray(value));
+  assert.equal(Object.getPrototypeOf(value), Object.prototype);
+  assert.deepEqual(Object.keys(value), ["__proto__", "x"]);
+  assert.equal(JSON.stringify(value), '{"__proto__":7,"x":8}');
+  const ixIdl = idlWith([], {
+    instructions: [{ name: "go", discriminator: [9], accounts: [], args: [{ name: "__proto__", type: "u8" }] }],
+  });
+  const ix = decodeInstructionData(ixIdl, Uint8Array.from([9, 5]));
+  assert.ok(ix);
+  assert.equal(JSON.stringify(ix.args), '{"__proto__":5}');
+});
