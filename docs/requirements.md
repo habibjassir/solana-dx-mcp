@@ -21,7 +21,7 @@ Each requirement links to its issue (scope and acceptance criteria) and to the p
 | RF-015 | PDA seeds read from on-chain account data | [#23](https://github.com/habibjassir/solana-dx-mcp/issues/23) | [#25](https://github.com/habibjassir/solana-dx-mcp/pull/25) |
 | RF-016 | Zero-copy account decoding and sizing | [#24](https://github.com/habibjassir/solana-dx-mcp/issues/24) | [#25](https://github.com/habibjassir/solana-dx-mcp/pull/25) |
 | RF-017 | User guide | [#26](https://github.com/habibjassir/solana-dx-mcp/issues/26) | [#27](https://github.com/habibjassir/solana-dx-mcp/pull/27) |
-| RF-018 | Recent transactions | [#28](https://github.com/habibjassir/solana-dx-mcp/issues/28) | |
-| RF-019 | Web UI end-to-end tests | [#29](https://github.com/habibjassir/solana-dx-mcp/issues/29) | |
-| RF-020 | Output size budget | [#30](https://github.com/habibjassir/solana-dx-mcp/issues/30) | |
-| RF-021 | PowerShell quoting in guided mode | [#31](https://github.com/habibjassir/solana-dx-mcp/issues/31) | |
+| RF-018 | Recent transactions | [#28](https://github.com/habibjassir/solana-dx-mcp/issues/28) | [#32](https://github.com/habibjassir/solana-dx-mcp/pull/32) |
+| RF-019 | Web UI end-to-end tests | [#29](https://github.com/habibjassir/solana-dx-mcp/issues/29) | [#32](https://github.com/habibjassir/solana-dx-mcp/pull/32) |
+| RF-020 | Output size budget | [#30](https://github.com/habibjassir/solana-dx-mcp/issues/30) | [#32](https://github.com/habibjassir/solana-dx-mcp/pull/32) |
+| RF-021 | PowerShell quoting in guided mode | [#31](https://github.com/habibjassir/solana-dx-mcp/issues/31) | [#32](https://github.com/habibjassir/solana-dx-mcp/pull/32) |
