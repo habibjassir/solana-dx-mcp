@@ -206,14 +206,30 @@ export function closestCommand(words: string[], commands: readonly string[]): st
 
 const SAFE = /^[A-Za-z0-9_\-.,/:=@+%]+$/;
 
-/** Quotes a value for a POSIX shell (single quotes; works unchanged in PowerShell unless it contains a quote). */
-export function shellQuote(value: string): string {
+export type ShellKind = "posix" | "powershell";
+
+export function defaultShell(platform: string = process.platform): ShellKind {
+  return platform === "win32" ? "powershell" : "posix";
+}
+
+const POWERSHELL_SAFE = /^[A-Za-z0-9_\-./:=+%][A-Za-z0-9_\-./:=@+%]*$/;
+
+/**
+ * Quotes a value for the given shell: bare when safe, else single quotes
+ * (`'\''` escape in POSIX shells, doubled quotes in PowerShell).
+ */
+export function shellQuote(value: string, shell: ShellKind = "posix"): string {
+  if (shell === "powershell") {
+    if (POWERSHELL_SAFE.test(value)) return value;
+    // PowerShell also treats the typographic single quotes as quote characters.
+    return `'${value.replace(/['\u2018\u2019\u201A\u201B]/g, (q) => q + q)}'`;
+  }
   if (SAFE.test(value)) return value;
   return `'${value.replaceAll("'", `'\\''`)}'`;
 }
 
-function flagValue(kebab: string, value: string): string {
-  return value.startsWith("-") ? `--${kebab}=${shellQuote(value)}` : `--${kebab} ${shellQuote(value)}`;
+function flagValue(kebab: string, value: string, shell: ShellKind): string {
+  return value.startsWith("-") ? `--${kebab}=${shellQuote(value, shell)}` : `--${kebab} ${shellQuote(value, shell)}`;
 }
 
 /**
@@ -225,6 +241,7 @@ export function equivalentCommand(
   input: Record<string, unknown>,
   info: CliInfo,
   raw: ReadonlyMap<string, string[]> = new Map(),
+  shell: ShellKind = defaultShell(),
 ): string {
   const parts = [info.name, tool.cli.command];
   const done = new Set<string>();
@@ -245,7 +262,7 @@ export function equivalentCommand(
     if (values === undefined || values.some((v) => v.startsWith("-") && !/^-\d/.test(v)) || values.length === 0) break;
     const kind = propKind(tool, prop);
     if (values.length > 1 && kind === "scalar") break;
-    parts.push(...values.map(shellQuote));
+    parts.push(...values.map((v) => shellQuote(v, shell)));
     done.add(prop);
   }
 
@@ -263,9 +280,9 @@ export function equivalentCommand(
       jsonRest[prop] = value;
       continue;
     }
-    for (const v of values) parts.push(flagValue(kebab, v));
+    for (const v of values) parts.push(flagValue(kebab, v, shell));
   }
-  if (Object.keys(jsonRest).length > 0) parts.push(`--input ${shellQuote(JSON.stringify(jsonRest))}`);
+  if (Object.keys(jsonRest).length > 0) parts.push(`--input ${shellQuote(JSON.stringify(jsonRest), shell)}`);
   return parts.join(" ");
 }
 
