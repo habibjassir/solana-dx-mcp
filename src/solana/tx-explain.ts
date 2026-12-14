@@ -8,7 +8,7 @@
 //   (emit_cpi!, source "cpi"). A CPI event is only found when the validator recorded inner instructions.
 // - Output is capped: events (MAX_EVENTS), warnings (MAX_WARNINGS) and log lines (MAX_LOG_LINES).
 
-import { decodeEventData, decodeInstructionData } from "../anchor/borsh.ts";
+import { BUDGET_WARNING, CharBudget, decodeEventData, decodeInstructionData } from "../anchor/borsh.ts";
 import type { DecodedValue } from "../anchor/decoded-types.ts";
 import { flattenAccounts } from "../anchor/idl.ts";
 import type { Idl } from "../anchor/idl-types.ts";
@@ -284,6 +284,7 @@ function decodeIx(
   data: unknown,
   label: string,
   warnings: string[],
+  budget: CharBudget,
 ): DecodeResult {
   const info = programs.get(program);
   const isNative = KNOWN_PROGRAMS.has(program);
@@ -309,7 +310,7 @@ function decodeIx(
     return native.args === undefined ? { instruction: native.instruction, accountNames: [] } : { ...native, accountNames: [] };
   }
   try {
-    const decoded = decodeInstructionData(info.idl, bytes);
+    const decoded = decodeInstructionData(info.idl, bytes, budget);
     if (!decoded) {
       warnings.push(`${label}: data does not match any instruction of ${info.name}`);
       return { accountNames: [] };
@@ -341,6 +342,7 @@ function decodeCpiEvent(
   warnings: string[],
   firstAccount: string | undefined,
   parentProgram: string | undefined,
+  budget: CharBudget,
 ): { event?: TxEvent } | undefined {
   const info = programs.get(program);
   if (!info || typeof data !== "string" || data === "") return undefined;
@@ -358,7 +360,7 @@ function decodeCpiEvent(
     return undefined;
   }
   try {
-    const decoded = decodeEventData(info.idl, bytes.slice(EVENT_IX_TAG_LE.length));
+    const decoded = decodeEventData(info.idl, bytes.slice(EVENT_IX_TAG_LE.length), budget);
     if (decoded) return { event: { program, event: decoded.event, value: decoded.value, source: "cpi" } };
     warnings.push(`${label}: emit_cpi data from ${info.name} does not match any event in its IDL`);
   } catch (err) {
@@ -396,6 +398,8 @@ export function explainTransaction(tx: RpcTransaction, programs: ReadonlyMap<str
 
 function explainUnchecked(tx: RpcTransaction, programs: ReadonlyMap<string, TxProgramInfo>): TxExplanation {
   const warnings: string[] = [];
+  // One budget for all decoded instruction args and events; inner instruction args are not shown, so they get their own.
+  const budget = new CharBudget();
   const root: Record<string, unknown> = isRecord(tx) ? (tx as unknown as Record<string, unknown>) : {};
   const transaction = isRecord(root["transaction"]) ? root["transaction"] : {};
   const message = isRecord(transaction["message"]) ? transaction["message"] : {};
@@ -464,7 +468,7 @@ function explainUnchecked(tx: RpcTransaction, programs: ReadonlyMap<string, TxPr
     const ix = isRecord(raw) ? raw : {};
     const label = `Instruction #${index}`;
     const program = keyAt(ix["programIdIndex"], label);
-    const decoded = decodeIx(programs, program, ix["data"], label, warnings);
+    const decoded = decodeIx(programs, program, ix["data"], label, warnings, budget);
     const accounts: TxInstructionAccount[] = asArray<unknown>(ix["accounts"]).map((a, pos) => {
       const address = keyAt(a, label);
       const n = nonNegInt(a);
@@ -497,7 +501,7 @@ function explainUnchecked(tx: RpcTransaction, programs: ReadonlyMap<string, TxPr
       }
       const firstIdx = nonNegInt(asArray<unknown>(ii["accounts"])[0]);
       const firstAccount = firstIdx === undefined ? undefined : keys[firstIdx];
-      const cpiEvent = decodeCpiEvent(programs, innerProgram, ii["data"], innerLabel, warnings, firstAccount, parentProgram);
+      const cpiEvent = decodeCpiEvent(programs, innerProgram, ii["data"], innerLabel, warnings, firstAccount, parentProgram, budget);
       if (cpiEvent) {
         if (cpiEvent.event) cpiEvents.push({ index, event: cpiEvent.event });
         const evOut: TxInnerInstruction = { depth: nonNegInt(ii["stackHeight"]) ?? 2, program: innerProgram, instruction: "emit_cpi event" };
@@ -505,7 +509,7 @@ function explainUnchecked(tx: RpcTransaction, programs: ReadonlyMap<string, TxPr
         if (evName !== undefined) evOut.programName = evName;
         return evOut;
       }
-      const innerDecoded = decodeIx(programs, innerProgram, ii["data"], innerLabel, warnings);
+      const innerDecoded = decodeIx(programs, innerProgram, ii["data"], innerLabel, warnings, new CharBudget());
       const out: TxInnerInstruction = { depth: nonNegInt(ii["stackHeight"]) ?? 2, program: innerProgram };
       const name = programNameOf(programs, innerProgram);
       if (name !== undefined) out.programName = name;
@@ -606,7 +610,7 @@ function explainUnchecked(tx: RpcTransaction, programs: ReadonlyMap<string, TxPr
         }
         try {
           const bytes = Uint8Array.from(Buffer.from(chunk, "base64"));
-          const decoded = decodeEventData(info.idl, bytes);
+          const decoded = decodeEventData(info.idl, bytes, budget);
           if (decoded) tagged.push({ index, event: { program: frame.programId, event: decoded.event, value: decoded.value } });
           else warnings.push(`Program data from ${info.name} does not match any event in its IDL`);
         } catch (err) {
@@ -622,6 +626,7 @@ function explainUnchecked(tx: RpcTransaction, programs: ReadonlyMap<string, TxPr
   }
   const events: TxEvent[] = tagged.map((t, i) => ({ t, i })).sort((x, y) => x.t.index - y.t.index || x.i - y.i).map((x) => x.t.event);
 
+  if (budget.exhausted && !warnings.some((w) => w.endsWith(BUDGET_WARNING))) warnings.push(BUDGET_WARNING);
   if (omittedEvents > 0) warnings.push(`${omittedEvents} more event payload(s) not decoded (limit ${MAX_EVENTS})`);
 
   const out: TxExplanation = {

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { normalizeIdl } from "../src/anchor/idl.ts";
+import { BUDGET_WARNING } from "../src/anchor/borsh.ts";
 import type { RpcTransaction } from "../src/rpc/types.ts";
 import { base58Decode, base58Encode } from "../src/solana/base58.ts";
 import { findProgramAddress } from "../src/solana/pda.ts";
@@ -344,4 +345,22 @@ test("cpi events are ordered by instruction index with log events", () => {
   const tx = cpiTx(eventBytes()) as unknown as { meta: { innerInstructions: { index: number }[] } };
   const x = explainTransaction(tx as unknown as RpcTransaction, programs);
   assert.deepEqual(x.events.map((e) => e.source), ["cpi"]);
+});
+
+test("decoded events share one output budget", () => {
+  const bigIdl = normalizeIdl({
+    address: COUNTER,
+    metadata: { name: "counter", version: "0.1.0", spec: "0.1.0" },
+    instructions: [],
+    events: [{ name: "Big", discriminator: [0, 1, 2, 3, 4, 5, 6, 7] }],
+    types: [{ name: "Big", type: { kind: "struct", fields: [{ name: "a", type: { vec: "string" } }] } }],
+  });
+  const tx = load("anchor-success-cpi-event");
+  const text = Buffer.alloc(10_000, "y");
+  const len = Buffer.from([text.length & 255, text.length >> 8, 0, 0]);
+  const payload = Buffer.concat([Buffer.from([0, 1, 2, 3, 4, 5, 6, 7, 100, 0, 0, 0]), ...Array.from({ length: 100 }, () => [len, text]).flat()]);
+  tx.meta?.logMessages?.splice(8, 1, `Program data: ${payload.toString("base64")}`);
+  const x = explainTransaction(tx, new Map([[COUNTER, { name: "counter", idl: bigIdl }]]));
+  assert.ok(x.warnings.includes(BUDGET_WARNING));
+  assert.ok(JSON.stringify(x.events).length <= 600_000);
 });
