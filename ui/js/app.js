@@ -49,6 +49,7 @@ export function parseRoute(hash) {
     if (c === "ix" && d) return { name: "instruction", params: { name: b, ix: d } };
     if (c === "account" && d) return { name: "accountType", params: { name: b, type: d } };
     if (c === "errors") return { name: "errors", params: { name: b } };
+    if (c === "recent") return { name: "recent", params: { name: b } };
     if (c === "failures") return { name: "failures", params: { name: b } };
   }
   if (a === "tx" && b) return { name: "tx", params: { signature: b } };
@@ -232,6 +233,7 @@ async function render(moveFocus = true) {
       case "instruction": await explorer.renderInstruction(scratch, { name: route.params.name, ix: route.params.ix }, ctx); break;
       case "accountType": await explorer.renderAccountType(scratch, { name: route.params.name, type: route.params.type }, ctx); break;
       case "errors": await explorer.renderErrors(scratch, { name: route.params.name }, ctx); break;
+      case "recent": await explorer.renderRecent(scratch, { name: route.params.name }, ctx); break;
       case "failures": await explorer.renderFailures(scratch, { name: route.params.name }, ctx); break;
       case "tx": await renderTx(scratch, { signature: route.params.signature }, ctx); break;
       case "account": await renderAccount(scratch, { address: route.params.address }, ctx); break;

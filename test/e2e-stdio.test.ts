@@ -43,7 +43,7 @@ test(`MCP server (${label}) answers initialize, tools/list and tools/call over s
   assert.equal(replies[0]?.result.protocolVersion, "2025-06-18");
   assert.deepEqual(
     replies[1]?.result.tools.map((t: { name: string }) => t.name),
-    ["anchor_list_programs", "anchor_get_idl", "pda_derive", "pda_from_idl", "rent_calculate", "account_decode", "tx_explain", "tx_failures"],
+    ["anchor_list_programs", "anchor_get_idl", "pda_derive", "pda_from_idl", "rent_calculate", "account_decode", "tx_explain", "tx_failures", "tx_recent"],
   );
   assert.deepEqual(replies[2]?.result.structuredContent.programs.map((p: { name: string }) => p.name), ["counter", "legacy_vault"]);
   assert.equal(replies[3]?.result.isError, undefined);
