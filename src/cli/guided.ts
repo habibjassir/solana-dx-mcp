@@ -3,7 +3,7 @@ import { ToolInputError } from "../mcp/types.ts";
 import type { AnyToolDefinition, JsonSchema, ToolContext } from "../mcp/types.ts";
 import { validateInput } from "../mcp/validate.ts";
 import { convertScalar, propKind, runCoerce } from "./args.ts";
-import { colors, defaultShell, equivalentCommand, executeTool } from "./format.ts";
+import { colors, equivalentCommand, executeTool } from "./format.ts";
 import type { Colors } from "./format.ts";
 import type { CliInfo, CliIO } from "./run.ts";
 
@@ -199,9 +199,6 @@ export async function runGuided(
     }
 
     const command = equivalentCommand(tool, input, info, raw);
-    const shell = defaultShell();
-    // On Windows the default command targets Windows PowerShell 5.1; show the PowerShell 7 form when it differs.
-    const pwshCommand = shell === "powershell" ? equivalentCommand(tool, input, info, raw, "pwsh") : command;
     line(io);
     const errors = validateInput(tool.inputSchema, input);
     let code: number;
@@ -214,10 +211,6 @@ export async function runGuided(
     line(io);
     line(io, c.dim("Equivalent command:"));
     line(io, `  ${command}`);
-    if (pwshCommand !== command) {
-      line(io, c.dim("In PowerShell 7:"));
-      line(io, `  ${pwshCommand}`);
-    }
     return code;
   } catch (err) {
     if (err instanceof EndOfInput) {

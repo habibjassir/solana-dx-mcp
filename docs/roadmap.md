@@ -22,3 +22,4 @@
 - **Compute exhaustion in `tx_failures`:** the list shows the raw error; only `tx_explain` reads the logs that say the compute budget ran out.
 - **Hand-made transaction fixtures:** two differ slightly from real output (overflow error location, event payload size); the recorded fixtures are the reference.
 - **Remote RPC per tool call:** only loopback or the `SOLANA_DX_RPC_URL` endpoint are accepted, so a model cannot pick a remote host.
+- **PowerShell 7 quoting in guided mode:** the printed command is tested against Windows PowerShell 5.1 only; PowerShell 7 passes arguments differently for values with double quotes or `--%`.

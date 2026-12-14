@@ -284,16 +284,7 @@ function viaPowerShell(exe: string, q: string): string {
 }
 
 execTest("powershell", onWindows, "skipped: powershell.exe only available on Windows", (q) => viaPowerShell("powershell.exe", q));
-const hasPwsh = onWindows && spawnSync("pwsh", ["-NoProfile", "-Command", "1"]).status === 0;
-if (!hasPwsh) console.log("note: pwsh (PowerShell 7) not found; skipping the PowerShell 7 quoting test");
-execTest("pwsh", hasPwsh, "skipped: pwsh (PowerShell 7) not installed", (q) => viaPowerShell("pwsh", q));
-
-test("pwsh quoting: plain single quotes, no 5.1 workarounds", () => {
-  assert.equal(shellQuote("--%", "pwsh"), "'--%'");
-  assert.equal(shellQuote('{"a":1}', "pwsh"), `'{"a":1}'`);
-  assert.equal(shellQuote("it's", "pwsh"), "'it''s'");
-  assert.equal(shellQuote("plain", "pwsh"), "plain");
-});
+// PowerShell 7 is not targeted: the printed command is tested against Windows PowerShell 5.1 only.
 execTest("posix", !onWindows, "skipped: POSIX sh not assumed on Windows", (q) => {
   const r = spawnSync("sh", ["-c", `printf %s ${q}`], { encoding: "utf8" });
   assert.equal(r.status, 0, r.stderr);
