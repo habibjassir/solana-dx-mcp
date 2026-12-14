@@ -2,6 +2,8 @@ import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
+import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import { accountDecodeTool, accountTools } from "../src/tools/account.ts";
 import { ToolInputError } from "../src/mcp/types.ts";
@@ -296,4 +298,62 @@ test("a missing account does not print the RPC path or query", async () => {
   const r = await run(addr(77), { rpcUrl: `${rpcUrl}/secret-key?token=abc` }).catch((e: unknown) => e);
   const msg = r instanceof Error ? r.message : text(r as ToolResult);
   assert.doesNotMatch(msg, /secret-key|token=abc/);
+});
+
+test("a hostile 9 MB account is truncated within the output budget and quickly", async () => {
+  const program = addr(40);
+  const dir = await mkdtemp(path.join(os.tmpdir(), "solana-dx-big-"));
+  const idl = {
+    address: program,
+    metadata: { name: "big", version: "0.1.0", spec: "0.1.0" },
+    instructions: [],
+    accounts: [{ name: "Big", discriminator: [1, 2, 3, 4, 5, 6, 7, 8] }],
+    types: [{ name: "Big", type: { kind: "struct", fields: [{ name: "items", type: { vec: "string" } }] } }],
+  };
+  const count = 2000;
+  const strLen = 4500;
+  const data = new Uint8Array(8 + 4 + count * (4 + strLen)).fill(97);
+  const view = new DataView(data.buffer);
+  data.set([1, 2, 3, 4, 5, 6, 7, 8], 0);
+  view.setUint32(8, count, true);
+  let o = 12;
+  for (let i = 0; i < count; i++) {
+    view.setUint32(o, strLen, true);
+    o += 4 + strLen;
+  }
+  const body = JSON.stringify({
+    jsonrpc: "2.0",
+    id: 1,
+    result: {
+      context: { slot: 7 },
+      value: { lamports: 1, owner: program, data: [Buffer.from(data).toString("base64"), "base64"], executable: false, rentEpoch: 0, space: data.length },
+    },
+  });
+  const big = http.createServer((req, res) => {
+    let raw = "";
+    req.on("data", (c: Buffer) => (raw += c.toString("utf8")));
+    req.on("end", () => {
+      const method = (JSON.parse(raw) as { method: string }).method;
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(method === "getAccountInfo" ? body : JSON.stringify({ jsonrpc: "2.0", id: 1, result: 1_000_000_000 }));
+    });
+  });
+  try {
+    await mkdir(path.join(dir, "target", "idl"), { recursive: true });
+    await writeFile(path.join(dir, "Anchor.toml"), `[programs.localnet]\nbig = "${program}"\n`);
+    await writeFile(path.join(dir, "target", "idl", "big.json"), JSON.stringify(idl));
+    await new Promise<void>((resolve) => big.listen(0, "127.0.0.1", resolve));
+    const url = `http://127.0.0.1:${(big.address() as AddressInfo).port}`;
+    const start = Date.now();
+    const r = await accountDecodeTool.handler({ address: addr(41), rpcUrl: url, workspace: dir }, ctx);
+    const elapsed = Date.now() - start;
+    assert.equal(sc(r)["truncated"], true);
+    const structuredSize = JSON.stringify(r.structuredContent).length;
+    assert.ok(structuredSize <= 600_000, `structured result is ${structuredSize} characters`);
+    assert.ok(JSON.stringify(r).length <= 900_000, `result is ${JSON.stringify(r).length} characters`);
+    assert.ok(elapsed < 2000, `took ${elapsed} ms`);
+  } finally {
+    await new Promise<void>((resolve) => big.close(() => resolve()));
+    await rm(dir, { recursive: true, force: true });
+  }
 });

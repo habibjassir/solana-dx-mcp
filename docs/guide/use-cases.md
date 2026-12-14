@@ -22,12 +22,21 @@ address to look at.
 
 ## Why did my transaction fail?
 
-Start from the program, not from a signature. `failures` scans the program's recent signatures and
-lists the ones that failed, newest first.
+Start from the program, not from a signature. `recent` scans the program's recent signatures and
+lists them newest first. With `--status failed` it keeps only the failed ones. Each entry shows the
+status, slot, signature and, for a failed transaction, the error.
+
+```sh
+solana-dx recent counter --status failed
+```
+
+`failures` is an alternative that always lists failed transactions only:
 
 ```sh
 solana-dx failures counter
 ```
+
+Its output looks like this:
 
 ```text
 Failed transactions for counter (Fg6PaFpoGXkYsidMpWTK6W2BeZ7FEfcYkg476zPFsLnS) (5 of 13 scanned, newest first):

@@ -16,6 +16,12 @@
 - `tx_explain` and the transaction view decode `emit_cpi!` events from inner instructions, marked "via CPI".
 - `pda_from_idl` reads seeds that come from another account's data through your local validator.
 - Zero-copy accounts are decoded and sized with their C layout, in `account_decode`, `rent_calculate` and the web UI.
+- Recent transactions of a program, successful or failed, in the CLI (`solana-dx recent`), as the `tx_recent` MCP tool and in the web UI, with an All, Successful and Failed filter.
+- End-to-end browser tests for the web UI.
+
+### Changed
+- Decoded account and transaction output is capped at a total size, and a visible marker shows where values were cut.
 
 ### Fixed
+- Guided mode prints commands that paste correctly in PowerShell.
 - The `tx` help text no longer says `emit_cpi!` events are not decoded.

@@ -1,6 +1,6 @@
 # Tools reference
 
-solana-dx has eight tools. Each one is available as an MCP tool and as a CLI command with the same inputs and the same result.
+solana-dx has nine tools. Each one is available as an MCP tool and as a CLI command with the same inputs and the same result.
 
 ## How to read this page
 
@@ -24,6 +24,7 @@ Worked examples with real validator output are in [use-cases.md](use-cases.md). 
 | `account_decode` | `solana-dx account` | validator |
 | `tx_explain` | `solana-dx tx` | validator |
 | `tx_failures` | `solana-dx failures` | validator |
+| `tx_recent` | `solana-dx recent` | validator |
 
 ## anchor_list_programs
 
@@ -250,7 +251,7 @@ solana-dx account <address> [--rpc-url <url>] [--workspace <workspace>]
 | `workspace` | string | no | Path to the Anchor workspace. |
 | `rpcUrl` | string (max 512) | no | JSON-RPC endpoint; local only. |
 
-Output: `address`, `slot`, `exists`, `lamports`, `sol`, `owner`, `ownerName`, `executable`, `space`, `rentExemptMinimum`, `rentExempt`, and either `decoded` (kind `anchor`, `spl-token-mint` or `spl-token-account`) or `raw` (`length`, `hexPreview` of the first 256 bytes, `truncated`). `notes` explains why an account was shown raw or did not match its IDL. A missing account is reported as `exists: false`, not as an error.
+Output: `address`, `slot`, `exists`, `lamports`, `sol`, `owner`, `ownerName`, `executable`, `space`, `rentExemptMinimum`, `rentExempt`, and either `decoded` (kind `anchor`, `spl-token-mint` or `spl-token-account`) or `raw` (`length`, `hexPreview` of the first 256 bytes, `truncated`). `notes` explains why an account was shown raw or did not match its IDL. The decoded value has a total size budget of about 512K characters (524288). When it is reached, later values are replaced by the marker `… output truncated (budget of 524288 characters reached)`, the decoded `warnings` include `output truncated: the decoded value reached the budget of 524288 characters; later values were replaced by a marker`, and the structured result has `truncated: true`. A missing account is reported as `exists: false`, not as an error.
 
 Errors you may see:
 
@@ -279,7 +280,7 @@ solana-dx tx <signature> [--rpc-url <url>] [--workspace <workspace>]
 | `workspace` | string | no | Path to the Anchor workspace. |
 | `rpcUrl` | string (max 512) | no | JSON-RPC endpoint; local only. |
 
-Output: the explanation as text, plus the structured `signature`, `status`, `slot`, `fee`, `error`, `instructions` (with decoded arguments, named accounts, inner calls), `computeUnits`, `events`, `logs` and `warnings`. Writable and signer flags are as declared in the message; the runtime may demote some accounts. Events are decoded from the program log and, for `emit_cpi!`, from inner instruction data; each is marked "via CPI" or "from logs". Large values and long outputs are cut and marked.
+Output: the explanation as text, plus the structured `signature`, `status`, `slot`, `fee`, `error`, `instructions` (with decoded arguments, named accounts, inner calls), `computeUnits`, `events`, `logs` and `warnings`. Writable and signer flags are as declared in the message; the runtime may demote some accounts. Events are decoded from the program log and, for `emit_cpi!`, from inner instruction data; each is marked "via CPI" or "from logs". Large values and long outputs are cut and marked. Decoded instruction arguments and events share the same size budget of about 512K characters, with the same marker and a warning when it is reached.
 
 Errors you may see:
 
@@ -321,8 +322,38 @@ solana-dx failures counter --limit 5
 
 See [use-cases.md](use-cases.md) for sample output.
 
+## tx_recent
+
+Lists the most recent transactions that involve a program, newest first, scanning its last 200 signatures. Filter by status. Needs the validator. Read-only. Use `tx` on a signature for details.
+
+```sh
+solana-dx recent <program> [--status all|success|failed] [--limit <n>] [--rpc-url <url>] [--workspace <workspace>]
+```
+
+| Input | Type | Required | Description |
+| --- | --- | --- | --- |
+| `program` | string (1 to 64 characters) | yes | Workspace program name or program address (base58). |
+| `status` | `all`, `success` or `failed` | no | Which transactions to list. Default `all`. |
+| `limit` | integer, 1 to 50 | no | Maximum number of transactions to list. Default 10. |
+| `workspace` | string | no | Path to the Anchor workspace. |
+| `rpcUrl` | string (max 512) | no | JSON-RPC endpoint; local only. |
+
+Output: `program`, `address`, `status`, `scanned` (signatures looked at) and `transactions`, newest first, each with `signature`, `slot`, `blockTime`, `status` (`success` or `failed`) and, for failed ones, `error`.
+
+Errors you may see:
+
+- ``No address known for "<name>": add it to Anchor.toml or the IDL.``
+- The workspace errors from `anchor_get_idl` when the name is not a workspace program.
+- The RPC error when the validator is not reachable.
+
+```sh
+solana-dx recent counter --status failed --limit 5
+```
+
+`tx_failures` is the same list restricted to failed transactions.
+
 ## Guided mode
 
-Run `solana-dx` with no arguments in an interactive terminal to start guided mode. It lists the tools, asks you to pick one by number or command, then asks for each input in turn (required inputs first), suggesting workspace program names where it can. It prints the result and the equivalent command, so you can repeat it in a script. Press Ctrl+D to exit.
+Run `solana-dx` with no arguments in an interactive terminal to start guided mode. It lists the tools, asks you to pick one by number or command, then asks for each input in turn (required inputs first), suggesting workspace program names where it can. It prints the result and the equivalent command, so you can repeat it in a script. The command is quoted for PowerShell on Windows and for POSIX shells elsewhere, so it pastes correctly in either. Press Ctrl+D to exit.
 
 Guided mode needs a terminal. Without one, `solana-dx` with no arguments prints the help instead.

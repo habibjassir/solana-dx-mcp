@@ -23,6 +23,7 @@ Start with the [user guide](docs/guide/README.md): [getting started](docs/guide/
 | `account_decode` | `solana-dx account <address>` | Fetches an account and decodes it with the workspace IDL, or as an SPL Token mint or account; zero-copy accounts are supported |
 | `tx_explain` | `solana-dx tx <signature>` | Decoded instructions, the error explained (IDL, Anchor or native), Anchor error details, events (including `emit_cpi!`) and compute units per instruction |
 | `tx_failures` | `solana-dx failures <program>` | Recent failed transactions of a program, ready for `tx` |
+| `tx_recent` | `solana-dx recent <program>` | Recent transactions of a program, filtered by status (`all`, `success`, `failed`) |
 
 Legacy (pre-0.30) IDLs are normalized to the current format.
 
