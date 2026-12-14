@@ -30,6 +30,39 @@ export function setOwn(target: Record<string, DecodedValue>, key: string, value:
   Object.defineProperty(target, key, { value, enumerable: true, writable: true, configurable: true });
 }
 
+/** Total characters (strings, hex, decimal strings, keys) kept across one decode. */
+export const MAX_DECODED_CHARS = 512 * 1024;
+export const BUDGET_MARKER = `\u2026 output truncated (budget of ${MAX_DECODED_CHARS} characters reached)`;
+export const BUDGET_WARNING = `output truncated: the decoded value reached the budget of ${MAX_DECODED_CHARS} characters; later values were replaced by a marker`;
+
+/** Character budget shared by every decoder call that feeds one result. */
+export class CharBudget {
+  used = 0;
+  exhausted = false;
+  readonly max: number;
+
+  constructor(max: number = MAX_DECODED_CHARS) {
+    this.max = max;
+  }
+
+  /** Spends n characters; false (and exhausted) when they do not fit. */
+  take(n: number): boolean {
+    if (this.exhausted) return false;
+    if (this.used + n > this.max) {
+      this.exhausted = true;
+      return false;
+    }
+    this.used += n;
+    return true;
+  }
+}
+
+/** The warning (at most one) describing how a decode was cut. */
+export function truncationWarnings(truncated: boolean, budget: CharBudget): string[] {
+  if (budget.exhausted) return [BUDGET_WARNING];
+  return truncated ? [TRUNCATED_WARNING] : [];
+}
+
 export const TRUNCATED_WARNING = "some values were cut to keep the output small (see the \u2026 markers)";
 
 /** Raised when bytes do not match the IDL layout. The message names the field path and byte offset. */
@@ -97,8 +130,10 @@ class Decoder {
   private kept = 0;
   /** True once any value was cut by an output limit. */
   truncated = false;
+  readonly budget: CharBudget;
 
-  constructor(idl: Idl, bytes: Uint8Array, offset: number) {
+  constructor(idl: Idl, bytes: Uint8Array, offset: number, budget: CharBudget = new CharBudget()) {
+    this.budget = budget;
     this.types = new Map((idl.types ?? []).map((t) => [t.name, t]));
     this.bytes = bytes;
     this.view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
@@ -242,8 +277,9 @@ class Decoder {
     const out: DecodedValue[] = [];
     let omitted = 0;
     for (let i = 0; i < len; i++) {
+      const spent = this.budget.exhausted;
       const value = decodeAt(i);
-      if (out.length < MAX_SHOWN_ELEMENTS && this.kept < MAX_KEPT_ELEMENTS) {
+      if (!spent && out.length < MAX_SHOWN_ELEMENTS && this.kept < MAX_KEPT_ELEMENTS) {
         out.push(value);
         this.kept++;
       } else {
@@ -325,16 +361,29 @@ class Decoder {
       const index = this.take(1, "enum variant index", path)[0] ?? 0;
       const variant = ty.variants[index];
       if (!variant) this.fail(`Invalid variant index ${index} for enum "${name}" (${ty.variants.length} variant(s))`, path, start);
-      if (!variant.fields || variant.fields.length === 0) return variant.name;
+      if (!variant.fields || variant.fields.length === 0) return this.text(variant.name);
       const wrapped: Record<string, DecodedValue> = {};
+      this.spend(variant.name.length);
       setOwn(wrapped, variant.name, this.fields(variant.fields, join(path, variant.name), inner));
       return wrapped;
     }
     return this.decode(ty.alias, path, inner);
   }
 
+  /** Spends n characters of the budget; flags the cut when it is exhausted. */
+  private spend(n: number): boolean {
+    if (this.budget.take(n)) return true;
+    this.truncated = true;
+    return false;
+  }
+
+  private text(s: string): string {
+    return this.spend(s.length) ? s : BUDGET_MARKER;
+  }
+
   private hex(bytes: Uint8Array): string {
     if (bytes.length > MAX_SHOWN_HEX_BYTES) this.truncated = true;
+    if (!this.spend(Math.min(bytes.length, MAX_SHOWN_HEX_BYTES) * 2)) return BUDGET_MARKER;
     return shownHex(bytes);
   }
 
@@ -342,7 +391,10 @@ class Decoder {
     const list = fields ?? [];
     if (list.length > 0 && list.every(isField)) {
       const out: { [key: string]: DecodedValue } = {};
-      for (const f of list as { name: string; type: IdlType }[]) setOwn(out, f.name, this.decode(f.type, join(path, f.name), env));
+      for (const f of list as { name: string; type: IdlType }[]) {
+        this.spend(f.name.length);
+        setOwn(out, f.name, this.decode(f.type, join(path, f.name), env));
+      }
       return out;
     }
     if (list.length === 0) return {};
@@ -366,7 +418,10 @@ class Decoder {
       case "i32": this.need(4, "i32", path); this.offset += 4; return this.view.getInt32(start, true);
       case "f32": this.need(4, "f32", path); this.offset += 4; return finite(this.view.getFloat32(start, true));
       case "f64": this.need(8, "f64", path); this.offset += 8; return finite(this.view.getFloat64(start, true));
-      case "pubkey": return base58Encode(this.take(32, "pubkey", path));
+      case "pubkey": {
+        const key = this.take(32, "pubkey", path);
+        return this.spend(44) ? base58Encode(key) : BUDGET_MARKER;
+      }
       case "string":
       case "bytes": {
         this.need(4, `${type} length`, path);
@@ -381,9 +436,9 @@ class Decoder {
           const text = utf8.decode(raw);
           if (text.length > MAX_SHOWN_STRING_CHARS) {
             this.truncated = true;
-            return `${text.slice(0, MAX_SHOWN_STRING_CHARS)}\u2026 ${text.length - MAX_SHOWN_STRING_CHARS} more character(s)`;
+            return this.text(`${text.slice(0, MAX_SHOWN_STRING_CHARS)}\u2026 ${text.length - MAX_SHOWN_STRING_CHARS} more character(s)`);
           }
-          return text;
+          return this.text(text);
         } catch {
           return this.fail("Invalid UTF-8 in string", path, start);
         }
@@ -395,7 +450,7 @@ class Decoder {
         let v = 0n;
         for (let i = raw.length - 1; i >= 0; i--) v = (v << 8n) | BigInt(raw[i] ?? 0);
         if (wide.signed && (raw[raw.length - 1] ?? 0) & 0x80) v -= 1n << BigInt(wide.bytes * 8);
-        return v.toString();
+        return this.text(v.toString());
       }
     }
   }
@@ -421,21 +476,21 @@ function matchDiscriminator<T extends { discriminator: number[] }>(items: T[] | 
 }
 
 /** Decodes one value of the given IDL type starting at offset; returns the value and the offset after it. */
-export function decodeType(idl: Idl, type: IdlType, bytes: Uint8Array, offset = 0): { value: DecodedValue; offset: number } {
+export function decodeType(idl: Idl, type: IdlType, bytes: Uint8Array, offset = 0, budget?: CharBudget): { value: DecodedValue; offset: number } {
   if (!Number.isInteger(offset) || offset < 0 || offset > bytes.length) {
     throw new BorshDecodeError(`Offset ${offset} is outside the ${bytes.length}-byte buffer`, formatIdlType(type), offset);
   }
-  const d = new Decoder(idl, bytes, offset);
+  const d = new Decoder(idl, bytes, offset, budget);
   const value = d.decode(type, formatIdlType(type), EMPTY_ENV);
   return { value, offset: d.offset };
 }
 
 /** Identifies an account by discriminator and decodes it. Returns null when no account discriminator matches. */
-export function decodeAccountData(idl: Idl, data: Uint8Array): DecodedAccount | null {
+export function decodeAccountData(idl: Idl, data: Uint8Array, budget: CharBudget = new CharBudget()): DecodedAccount | null {
   const account = matchDiscriminator(idl.accounts, data);
   if (!account) return null;
   const start = account.discriminator.length;
-  const d = new Decoder(idl, data, start);
+  const d = new Decoder(idl, data, start, budget);
   const def = (idl.types ?? []).find((t) => t.name === account.name);
   if (!def) {
     return { account: account.name, value: null, extraBytes: 0, warnings: [`no type definition for account "${account.name}"`] };
@@ -443,22 +498,22 @@ export function decodeAccountData(idl: Idl, data: Uint8Array): DecodedAccount | 
   const ser = def.serialization;
   if (ser === "bytemuck" || ser === "bytemuckunsafe") {
     const size = zeroCopyLayout(idl, account.name).size;
-    const { value, warnings } = decodeZeroCopy(idl, account.name, data.subarray(start));
+    const { value, warnings } = decodeZeroCopy(idl, account.name, data.subarray(start), budget);
     return { account: account.name, value, extraBytes: Math.max(0, data.length - start - size), warnings };
   }
   if (typeof ser === "object") {
     return { account: account.name, value: null, extraBytes: 0, warnings: [`custom serialization "${ser.custom}" is not decoded`] };
   }
   const value = d.defined(account.name, [], account.name, EMPTY_ENV);
-  const warnings = d.truncated ? [TRUNCATED_WARNING] : [];
+  const warnings = truncationWarnings(d.truncated, budget);
   return { account: account.name, value, extraBytes: data.length - d.offset, warnings };
 }
 
 /** Identifies an instruction by discriminator and decodes its arguments in order. Null when none matches. */
-export function decodeInstructionData(idl: Idl, data: Uint8Array): DecodedInstruction | null {
+export function decodeInstructionData(idl: Idl, data: Uint8Array, budget?: CharBudget): DecodedInstruction | null {
   const ix = matchDiscriminator(idl.instructions, data);
   if (!ix) return null;
-  const d = new Decoder(idl, data, ix.discriminator.length);
+  const d = new Decoder(idl, data, ix.discriminator.length, budget);
   const args: Record<string, DecodedValue> = {};
   const warnings: string[] = [];
   let shown = 0;
@@ -470,15 +525,15 @@ export function decodeInstructionData(idl: Idl, data: Uint8Array): DecodedInstru
   if (shown > MAX_DECODED_ARGS) warnings.push(`${shown - MAX_DECODED_ARGS} more argument(s) not shown`);
   const extra = data.length - d.offset;
   if (extra > 0) warnings.push(`${extra} trailing byte(s) after instruction arguments`);
-  if (d.truncated) warnings.push(TRUNCATED_WARNING);
+  warnings.push(...truncationWarnings(d.truncated, d.budget));
   return { instruction: ix.name, args, warnings };
 }
 
 /** Identifies an Anchor event by discriminator and decodes the type of the same name. Null when none matches. */
-export function decodeEventData(idl: Idl, data: Uint8Array): DecodedEvent | null {
+export function decodeEventData(idl: Idl, data: Uint8Array, budget?: CharBudget): DecodedEvent | null {
   const event = matchDiscriminator(idl.events, data);
   if (!event) return null;
-  const d = new Decoder(idl, data, event.discriminator.length);
+  const d = new Decoder(idl, data, event.discriminator.length, budget);
   const value = d.defined(event.name, [], event.name, EMPTY_ENV);
   return { event: event.name, value };
 }

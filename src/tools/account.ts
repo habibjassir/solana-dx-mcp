@@ -1,5 +1,5 @@
 // account_decode: fetch an account over RPC and decode it (workspace Anchor IDL, SPL Token, or raw bytes).
-import { BorshDecodeError, capText, decodeAccountData } from "../anchor/borsh.ts";
+import { BorshDecodeError, BUDGET_WARNING, capText, decodeAccountData } from "../anchor/borsh.ts";
 import type { DecodedValue } from "../anchor/decoded-types.ts";
 import { ToolInputError, ok } from "../mcp/types.ts";
 import type { ToolDefinition } from "../mcp/types.ts";
@@ -222,6 +222,7 @@ export const accountDecodeTool: ToolDefinition<AccountDecodeInput> = {
         notes.push("the owner is not a workspace program with an IDL nor a token program, so the data is shown raw");
       }
     }
+    if (decoded?.kind === "anchor" && decoded.warnings.includes(BUDGET_WARNING)) structured["truncated"] = true;
     if (notes.length > 0) structured["notes"] = notes;
     for (const note of notes) lines.push(`note: ${note}`);
     const capped = capText(`${lines.join("\n")}\n`);

@@ -4,7 +4,7 @@
 
 solana-dx is a read-only helper for developers who build programs with Anchor. It reads your Anchor workspace and a Solana RPC endpoint, and explains what it finds: why a transaction failed, what an instruction did, how an account is laid out, and which address a set of seeds produces.
 
-It is for Anchor developers who debug on a local validator, and for the AI assistants they work with. The same eight tools are available from an MCP client, from the `solana-dx` command line and from the [web UI](web-ui.md).
+It is for Anchor developers who debug on a local validator, and for the AI assistants they work with. The same nine tools are available from an MCP client, from the `solana-dx` command line and from the [web UI](web-ui.md).
 
 ## What it does
 
@@ -17,6 +17,7 @@ It is for Anchor developers who debug on a local validator, and for the AI assis
 | `rent_calculate` | Rent-exempt minimum from a data length or an IDL account | No, it falls back to an offline estimate |
 | `account_decode` | Fetch and decode an account | Yes |
 | `tx_explain` | Explain a transaction: error, decoded instructions, compute units, events, logs | Yes |
+| `tx_recent` | List recent transactions of a program, all, successful or failed | Yes |
 | `tx_failures` | List recent failed transactions of a program | Yes |
 
 "Needs the validator" means a JSON-RPC endpoint. By default that is `http://127.0.0.1:8899`.

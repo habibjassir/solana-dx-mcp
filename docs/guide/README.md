@@ -9,6 +9,6 @@ Start here: [overview](overview.md), then [getting started](getting-started.md).
 | [Overview](overview.md) | What solana-dx does and does not do, requirements, platform notes and known limits |
 | [Getting started](getting-started.md) | Install, connect an MCP client, start the local validator, open the web UI and run a first check |
 | [Use cases](use-cases.md) | Worked examples with the `examples/counter` program |
-| [Tools](tools.md) | Reference for the eight tools and their inputs |
+| [Tools](tools.md) | Reference for the nine tools and their inputs |
 | [Web UI](web-ui.md) | Using the local web interface |
 | [Troubleshooting](troubleshooting.md) | Common symptoms, causes and fixes |

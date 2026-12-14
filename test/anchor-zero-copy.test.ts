@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import path from "node:path";
 import { loadIdl, normalizeIdl } from "../src/anchor/idl.ts";
-import { decodeAccountData, MAX_SHOWN_ELEMENTS, TRUNCATED_WARNING } from "../src/anchor/borsh.ts";
+import { BUDGET_WARNING, decodeAccountData, MAX_SHOWN_ELEMENTS, TRUNCATED_WARNING } from "../src/anchor/borsh.ts";
 import { decodeZeroCopy, SBF_ALIGN, zeroCopyLayout } from "../src/anchor/zero-copy.ts";
 import { base58Encode } from "../src/solana/base58.ts";
 import type { Idl } from "../src/anchor/idl-types.ts";
@@ -395,4 +395,33 @@ test("alias cycles are reported as recursive types", () => {
   const arr = { name: "A", type: { kind: "type", alias: { array: [{ defined: { name: "A" } }, 2] } } };
   assert.throws(() => zeroCopyLayout(idlWith([arr, wrap]), "R"), /Recursive type "A"/);
   assert.throws(() => decodeZeroCopy(idlWith([arr, wrap]), "R", new Uint8Array(64)), /Recursive type "A"/);
+});
+
+test("budget: a large zero-copy account stays under ~600 KB of JSON and decodes quickly", () => {
+  const idl = idlWith(
+    [
+      struct("Big", [f("keys", { array: [{ array: ["pubkey", 1000] }, 15] }), f("blob", { array: ["u8", 5_000_000] })]),
+    ],
+    [{ name: "Big", discriminator: [1, 2, 3, 4, 5, 6, 7, 8] }],
+  );
+  const data = new Uint8Array(8 + 15 * 1000 * 32 + 5_000_000);
+  data.set([1, 2, 3, 4, 5, 6, 7, 8]);
+  data.fill(7, 8);
+  const t0 = Date.now();
+  const result = decodeAccountData(idl, data);
+  assert.ok(Date.now() - t0 < 2000);
+  assert.ok(result);
+  const json = JSON.stringify(result.value);
+  assert.ok(json.length <= 600_000, `${json.length}`);
+  assert.ok(json.includes("output truncated (budget of 524288 characters reached)"));
+  assert.deepEqual(result.warnings, [BUDGET_WARNING]);
+});
+
+test("budget: a big [u8; N] alone only shows the capped hex and the plain truncation warning", () => {
+  const idl = idlWith([struct("Blob", [f("blob", { array: ["u8", 5_000_000] })])], [{ name: "Blob", discriminator: [1, 2, 3, 4, 5, 6, 7, 8] }]);
+  const data = new Uint8Array(8 + 5_000_000);
+  data.set([1, 2, 3, 4, 5, 6, 7, 8]);
+  const result = decodeAccountData(idl, data);
+  assert.ok(result);
+  assert.deepEqual(result.warnings, [TRUNCATED_WARNING]);
 });

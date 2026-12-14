@@ -4,6 +4,10 @@ import path from "node:path";
 import { loadIdl, normalizeIdl } from "../src/anchor/idl.ts";
 import {
   BorshDecodeError,
+  BUDGET_MARKER,
+  BUDGET_WARNING,
+  CharBudget,
+  MAX_DECODED_CHARS,
   decodeAccountData,
   decodeEventData,
   decodeInstructionData,
@@ -518,4 +522,60 @@ test("a field named __proto__ is kept as an own key without touching the prototy
   const ix = decodeInstructionData(ixIdl, Uint8Array.from([9, 5]));
   assert.ok(ix);
   assert.equal(JSON.stringify(ix.args), '{"__proto__":5}');
+});
+
+// --- total output budget (RF-020) ---------------------------------------------------------------
+
+test("budget: a 10 MB Vec<String> account stays under ~600 KB of JSON and decodes quickly", () => {
+  const idl = idlWith(
+    [{ name: "Big", type: { kind: "struct", fields: [{ name: "items", type: { vec: { vec: "string" } } }] } }],
+    { accounts: [{ name: "Big", discriminator: [1, 2, 3, 4, 5, 6, 7, 8] }] },
+  );
+  // 10 outer vectors, each with 1000 strings of ~1 KB (=> 10 MB would need more; use 9 KB strings to fill the data)
+  const e = enc().raw([1, 2, 3, 4, 5, 6, 7, 8]).u32(1000);
+  const text = "x".repeat(9_000);
+  for (let o = 0; o < 1000; o++) e.u32(1).str(text);
+  const data = e.done();
+  assert.ok(data.length > 9_000_000);
+  const t0 = Date.now();
+  const result = decodeAccountData(idl, data);
+  assert.ok(Date.now() - t0 < 2000);
+  assert.ok(result);
+  assert.ok(JSON.stringify(result.value).length <= 600_000);
+  assert.ok(JSON.stringify(result.value).includes(BUDGET_MARKER));
+  assert.deepEqual(result.warnings, [BUDGET_WARNING]);
+  assert.equal(result.extraBytes, 0);
+});
+
+test("budget: strings, hex, decimals and keys are counted; the marker replaces values once it runs out", () => {
+  const budget = new CharBudget(10);
+  const idl = idlWith([]);
+  const bytes = enc().str("abcdef").str("ghijkl").u64(5).done();
+  const a = decodeType(idl, "string", bytes, 0, budget);
+  assert.equal(a.value, "abcdef");
+  const b = decodeType(idl, "string", bytes, a.offset, budget);
+  assert.equal(b.value, BUDGET_MARKER);
+  assert.equal(b.offset, 4 + 6 + 4 + 6);
+  const c = decodeType(idl, "u64", bytes, b.offset, budget);
+  assert.equal(c.value, BUDGET_MARKER);
+  assert.equal(c.offset, bytes.length);
+  assert.equal(budget.exhausted, true);
+});
+
+test("budget: normal values do not touch it and MAX_DECODED_CHARS is 512 KiB", () => {
+  assert.equal(MAX_DECODED_CHARS, 524288);
+  const budget = new CharBudget();
+  decodeType(EMPTY, "pubkey", enc().key(1).done(), 0, budget);
+  assert.equal(budget.used, 44);
+  assert.equal(budget.exhausted, false);
+});
+
+test("budget: enum variant keys with fields are charged like field names", () => {
+  const idl = idlWith([
+    { name: "E", type: { kind: "enum", variants: [{ name: "LongVariantName", fields: [{ name: "x", type: "u8" }] }] } },
+  ]);
+  const budget = new CharBudget(1000);
+  decodeType(idl, { defined: { name: "E" } } as IdlType, new Uint8Array([0, 7]), 0, budget);
+  // "LongVariantName" (15) + "x" (1); small ints are not charged
+  assert.equal(budget.used, 16);
 });

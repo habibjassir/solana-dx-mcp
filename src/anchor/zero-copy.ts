@@ -1,7 +1,7 @@
 // Layout and decoding of zero-copy (bytemuck, C layout) accounts.
 // Output follows the JSON-safe contract in decoded-types.ts.
 import { formatIdlType } from "./idl.ts";
-import { MAX_KEPT_ELEMENTS, MAX_SHOWN_ELEMENTS, MAX_SHOWN_HEX_BYTES, setOwn, TRUNCATED_WARNING } from "./borsh.ts";
+import { BUDGET_MARKER, CharBudget, MAX_KEPT_ELEMENTS, MAX_SHOWN_ELEMENTS, MAX_SHOWN_HEX_BYTES, setOwn, truncationWarnings } from "./borsh.ts";
 import type { DecodedValue } from "./decoded-types.ts";
 import type { Idl, IdlType, IdlTypeDef } from "./idl-types.ts";
 import { base58Encode } from "../solana/base58.ts";
@@ -253,10 +253,19 @@ class ZeroCopyReader {
   private readonly layouts: Layouts;
   private readonly data: Uint8Array;
 
-  constructor(layouts: Layouts, data: Uint8Array) {
+  private readonly budget: CharBudget;
+
+  constructor(layouts: Layouts, data: Uint8Array, budget: CharBudget) {
+    this.budget = budget;
     this.layouts = layouts;
     this.data = data;
     this.view = new DataView(data.buffer, data.byteOffset, data.byteLength);
+  }
+
+  private spend(n: number): boolean {
+    if (this.budget.take(n)) return true;
+    this.truncated = true;
+    return false;
   }
 
   private fits(offset: number, size: number, path: string): boolean {
@@ -273,21 +282,24 @@ class ZeroCopyReader {
       if (inner === "u8") {
         if (!this.fits(offset, n, path)) return null;
         const bytes = this.data.subarray(offset, offset + n);
+        if (n > MAX_SHOWN_HEX_BYTES) this.truncated = true;
+        if (!this.spend(Math.min(n, MAX_SHOWN_HEX_BYTES) * 2)) return BUDGET_MARKER;
         if (n <= MAX_SHOWN_HEX_BYTES) return hex(bytes);
-        this.truncated = true;
         return `${hex(bytes.subarray(0, MAX_SHOWN_HEX_BYTES))}… ${n - MAX_SHOWN_HEX_BYTES} more byte(s)`;
       }
       const el = this.layouts.of(inner, `${path}[]`);
       const out: DecodedValue[] = [];
       const count = Math.max(0, Math.min(n, MAX_SHOWN_ELEMENTS, MAX_KEPT_ELEMENTS - this.kept));
       const omitted = n - count;
-      for (let i = 0; i < count; i++) {
+      let shown = 0;
+      for (let i = 0; i < count && !this.budget.exhausted; i++) {
         out.push(this.read(inner, offset + i * el.size, `${path}[${i}]`, depth));
         this.kept++;
+        shown++;
       }
-      if (omitted > 0) {
+      if (omitted > 0 || shown < count) {
         this.truncated = true;
-        out.push(`… ${omitted} more element(s)`);
+        out.push(`… ${omitted + count - shown} more element(s)`);
       }
       return out;
     }
@@ -303,8 +315,15 @@ class ZeroCopyReader {
   struct(layout: StructLayout, offset: number, path: string): DecodedValue {
     if (layout.tuple) return layout.members.map((m) => this.read(m.type, offset + m.offset, join(path, m.name)));
     const out: { [key: string]: DecodedValue } = {};
-    for (const m of layout.members) setOwn(out, m.name, this.read(m.type, offset + m.offset, join(path, m.name)));
+    for (const m of layout.members) {
+      this.spend(m.name.length);
+      setOwn(out, m.name, this.read(m.type, offset + m.offset, join(path, m.name)));
+    }
     return out;
+  }
+
+  private num(s: string): string {
+    return this.spend(s.length) ? s : BUDGET_MARKER;
   }
 
   private primitive(type: string, at: number, path: string): DecodedValue {
@@ -328,15 +347,15 @@ class ZeroCopyReader {
       case "i32": return v.getInt32(at, true);
       case "f32": return finite(v.getFloat32(at, true));
       case "f64": return finite(v.getFloat64(at, true));
-      case "u64": return v.getBigUint64(at, true).toString();
-      case "i64": return v.getBigInt64(at, true).toString();
+      case "u64": return this.num(v.getBigUint64(at, true).toString());
+      case "i64": return this.num(v.getBigInt64(at, true).toString());
       case "u128":
       case "i128": {
         const lo = v.getBigUint64(at, true);
         const hi = type === "i128" ? v.getBigInt64(at + 8, true) : v.getBigUint64(at + 8, true);
-        return ((hi << 64n) | lo).toString();
+        return this.num(((hi << 64n) | lo).toString());
       }
-      case "pubkey": return base58Encode(this.data.subarray(at, at + 32));
+      case "pubkey": return this.spend(44) ? base58Encode(this.data.subarray(at, at + 32)) : BUDGET_MARKER;
       default: return null;
     }
   }
@@ -359,10 +378,10 @@ function listPaths(paths: string[]): string {
 }
 
 /** Decodes a zero-copy struct. data excludes the 8-byte discriminator; padding bytes are ignored. */
-export function decodeZeroCopy(idl: Idl, typeName: string, data: Uint8Array): { value: DecodedValue; warnings: string[] } {
+export function decodeZeroCopy(idl: Idl, typeName: string, data: Uint8Array, budget: CharBudget = new CharBudget()): { value: DecodedValue; warnings: string[] } {
   const layouts = new Layouts(idl);
   const root = layouts.struct(typeName, "");
-  const reader = new ZeroCopyReader(layouts, data);
+  const reader = new ZeroCopyReader(layouts, data, budget);
   const value = reader.struct(root, 0, "");
   const warnings = [...layouts.warnings];
   if (reader.missing.length > 0) {
@@ -371,6 +390,6 @@ export function decodeZeroCopy(idl: Idl, typeName: string, data: Uint8Array): { 
     );
   }
   if (reader.invalid.length > 0) warnings.push(`invalid bool value(s) shown as null: ${listPaths(reader.invalid)}`);
-  if (reader.truncated) warnings.push(TRUNCATED_WARNING);
+  warnings.push(...truncationWarnings(reader.truncated, budget));
   return { value, warnings };
 }

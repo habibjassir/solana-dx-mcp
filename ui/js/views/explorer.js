@@ -1,5 +1,5 @@
 // @ts-check
-// Workspace explorer: sidebar tree, home, program, instruction, account type, errors and failures pages.
+// Workspace explorer: sidebar tree, home, program, instruction, account type, errors and recent transactions pages.
 // Also exports the small DOM helpers shared by the other views.
 
 import { h, icon, mount } from "../dom.js";
@@ -28,6 +28,8 @@ export const routes = {
   errors: (name) => `#/program/${enc(name)}/errors`,
   /** @param {string} name */
   failures: (name) => `#/program/${enc(name)}/failures`,
+  /** @param {string} name */
+  recent: (name) => `#/program/${enc(name)}/recent`,
   /** @param {string} signature */
   tx: (signature) => `#/tx/${enc(signature)}`,
   /** @param {string} address */
@@ -376,7 +378,7 @@ function programGroup(ctx, program, idl) {
     items.push(
       h("ul", { class: "tree" }, [
         h("li", null, treeLink(ctx, routes.errors(name), ctx.t("explorer.sidebar.errors", { count: (idl.errors ?? []).length }))),
-        h("li", null, treeLink(ctx, routes.failures(name), ctx.t("explorer.sidebar.failures"))),
+        h("li", null, treeLink(ctx, routes.recent(name), ctx.t("explorer.sidebar.recent"))),
       ]),
     );
     mount(body, items);
@@ -542,7 +544,7 @@ export async function renderProgram(container, { name }, ctx) {
         null,
         h("a", { href: routes.errors(name) }, ctx.t("explorer.program.viewErrors", { count: errors.length })),
         " · ",
-        h("a", { href: routes.failures(name) }, ctx.t("explorer.program.viewFailures")),
+        h("a", { href: routes.recent(name) }, ctx.t("explorer.program.viewRecent")),
       ),
     ];
   });
@@ -818,38 +820,84 @@ export async function renderErrors(container, { name }, ctx) {
   });
 }
 
-// ---- failures -------------------------------------------------------------------------------
+// ---- recent transactions --------------------------------------------------------------------
 
 /**
  * @param {HTMLElement} container
  * @param {{ name: string }} params
  * @param {ViewContext} ctx
+ * @param {"all" | "success" | "failed"} [initial]
  */
-export async function renderFailures(container, { name }, ctx) {
-  await page(container, ctx, async () => {
-    const locale = currentLocale();
-    const data = await callData(ctx, "tx_failures", { program: name });
-    /** @type {{ signature: string, slot: number, blockTime: number | null, error: string }[]} */
-    const failures = data.failures ?? [];
-    const now = Date.now();
-    return [
-      breadcrumb(ctx, name, ctx.t("explorer.failures.title")),
-      h("h1", null, ctx.t("explorer.failures.title")),
-      h("p", { class: "muted" }, ctx.t("explorer.failures.scanned", { count: formatInt(data.scanned ?? 0, locale) })),
-      failures.length === 0
-        ? h("div", { class: "empty" }, ctx.t("explorer.failures.empty"))
-        : table(
-            [ctx.t("explorer.table.signature"), ctx.t("explorer.table.slot"), ctx.t("explorer.table.time"), ctx.t("explorer.table.error")],
-            failures.map((f) => [
-              shortAddressEl(ctx, f.signature, { href: routes.tx(f.signature) }),
-              h("span", { class: "mono" }, formatInt(f.slot, locale)),
-              f.blockTime === null ? h("span", { class: "muted" }, ctx.t("common.unknown")) : relativeTime(f.blockTime, now, locale),
-              badge("danger", f.error, "alert"),
-            ]),
-            { columns: ["cell--addr", "cell--num", "", "cell--wrap"], failed: failures.map(() => true) },
-          ),
-    ];
-  });
+export async function renderRecent(container, { name }, ctx, initial = "all") {
+  const alive = claim(container);
+  const locale = currentLocale();
+  /** @type {"all" | "success" | "failed"} */
+  let filter = initial;
+  const filters = /** @type {const} */ (["all", "success", "failed"]);
+  const body = h("div", null);
+  const bar = h("div", { class: "filter", role: "group", "aria-label": ctx.t("explorer.recent.filter") });
+
+  function drawBar() {
+    mount(
+      bar,
+      filters.map((f) => {
+        const btn = h("button", { type: "button", class: f === filter ? "btn" : "btn btn--ghost", "aria-pressed": String(f === filter) }, ctx.t(`explorer.recent.${f}`));
+        btn.addEventListener("click", () => {
+          if (f === filter) return;
+          filter = f;
+          drawBar();
+          void load();
+        });
+        return btn;
+      }),
+    );
+  }
+
+  async function load() {
+    const mine = filter;
+    mount(body, loadingEl(ctx));
+    try {
+      const data = await callData(ctx, "tx_recent", { program: name, status: mine });
+      if (!alive() || mine !== filter) return;
+      /** @type {{ signature: string, slot: number, blockTime: number | null, status: "success" | "failed", error?: string }[]} */
+      const txs = data.transactions ?? [];
+      const now = Date.now();
+      const emptyKey = mine === "all" ? "emptyAll" : mine === "success" ? "emptySuccess" : "emptyFailed";
+      mount(
+        body,
+        h("p", { class: "muted" }, ctx.t("explorer.recent.scanned", { count: formatInt(data.scanned ?? 0, locale) })),
+        txs.length === 0
+          ? h("div", { class: "empty" }, ctx.t(`explorer.recent.${emptyKey}`))
+          : table(
+              [ctx.t("explorer.table.signature"), ctx.t("explorer.table.slot"), ctx.t("explorer.table.time"), ctx.t("explorer.table.status"), ctx.t("explorer.table.error")],
+              txs.map((tx) => [
+                shortAddressEl(ctx, tx.signature, { href: routes.tx(tx.signature) }),
+                h("span", { class: "mono" }, formatInt(tx.slot, locale)),
+                tx.blockTime === null ? h("span", { class: "muted" }, ctx.t("common.unknown")) : relativeTime(tx.blockTime, now, locale),
+                tx.status === "failed" ? badge("danger", ctx.t("explorer.recent.statusFailed"), "alert") : badge("success", ctx.t("explorer.recent.statusSuccess"), "check"),
+                tx.error ? h("span", null, tx.error) : h("span", { class: "muted" }, ctx.t("common.none")),
+              ]),
+              { columns: ["cell--addr", "cell--num", "", "", "cell--wrap"], failed: txs.map((tx) => tx.status === "failed") },
+            ),
+      );
+    } catch (err) {
+      if (alive() && mine === filter) mount(body, noticeEl(errorMessage(err)));
+    }
+  }
+
+  drawBar();
+  mount(container, breadcrumb(ctx, name, ctx.t("explorer.recent.title")), h("h1", null, ctx.t("explorer.recent.title")), bar, body);
+  await load();
+}
+
+/**
+ * Old failures route: the same page with the Failed filter.
+ * @param {HTMLElement} container
+ * @param {{ name: string }} params
+ * @param {ViewContext} ctx
+ */
+export async function renderFailures(container, params, ctx) {
+  await renderRecent(container, params, ctx, "failed");
 }
 
 // Exported for the other views: flattened value rows rendered as a key/value grid.

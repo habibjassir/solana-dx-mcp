@@ -36,9 +36,9 @@ Select a program in the tree to see:
 - **Instructions** with their arguments and accounts. Accounts whose address follows from the IDL seeds show the derived PDA automatically. A Derive form lets you fill in the seeds that cannot be known up front (for example an authority address) and shows the resulting address and bump.
 - **Account types** with their size in bytes and the rent-exempt minimum. Rent comes from the validator when it runs and is marked as estimated otherwise.
 - **Errors** defined in the IDL, with code and message.
-- **Recent failures** of the program: failed transactions, newest first, each linking to its transaction view.
+- **Recent transactions** of the program, newest first, each linking to its transaction view. A filter switches between All, Successful and Failed. The old failures link still works and opens the Failed filter.
 
-![Recent failures of the counter program, listed newest first with the raw error of each transaction](images/recent-failures.jpg)
+![Recent transactions for the counter program with the All, Successful and Failed filter, showing successful and failed rows](images/recent-transactions.jpg)
 
 ![The increment instruction page with its accounts and a Derive form for the counter PDA, whose seeds include the authority address](images/instruction-pda.jpg)
 
