@@ -27,13 +27,15 @@
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "node --test \"test/**/*.test.ts\"",
     "privacy": "node scripts/privacy-scan.ts",
-    "verify": "npm audit --omit=dev && npm run privacy && npm run typecheck && npm run build && npm test"
+    "verify": "npm audit --omit=dev && npm run privacy && npm run typecheck && npm run build && npm test",
+    "test:e2e": "playwright test"
   },
   "dependencies": {
     "@noble/curves": "2.5.0",
     "@noble/hashes": "2.5.0"
   },
   "devDependencies": {
+    "@playwright/test": "1.66.0",
     "@types/node": "22.20.8",
     "typescript": "7.0.2"
   }
