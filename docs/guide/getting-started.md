@@ -1,10 +1,18 @@
 # Getting started
 
-This page takes you from a clone of the repository to your first explained transaction. Commands are written for a POSIX shell and also work in PowerShell.
+This page takes you from installation to your first explained transaction. Commands are written for a POSIX shell and also work in PowerShell.
 
 ## Install
 
-Until the package is published, build it from the repository:
+Requires Node.js 22.18 or newer. Install the release package from GitHub:
+
+```sh
+npm install -g https://github.com/habibjassir/solana-dx-mcp/releases/download/v0.1.0/solana-dx-mcp-0.1.0.tgz
+```
+
+This puts two commands on your path: `solana-dx` (command line and web UI) and `solana-dx-mcp` (MCP server).
+
+To work from source instead (needed for the example program walkthrough below):
 
 ```sh
 git clone https://github.com/habibjassir/solana-dx-mcp.git
@@ -14,7 +22,7 @@ npm run build
 npm link
 ```
 
-`npm link` puts two commands on your path: `solana-dx` (command line and web UI) and `solana-dx-mcp` (MCP server). If you prefer not to link, run `node <repo>/dist/cli/main.js` instead of `solana-dx` and `node <repo>/dist/index.js` instead of `solana-dx-mcp`, where `<repo>` is the clone.
+From source, if you prefer not to link, run `node <repo>/dist/cli/main.js` instead of `solana-dx` and `node <repo>/dist/index.js` instead of `solana-dx-mcp`, where `<repo>` is the clone.
 
 ## Connect Claude Code
 

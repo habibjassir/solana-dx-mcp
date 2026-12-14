@@ -29,14 +29,13 @@ Legacy (pre-0.30) IDLs are normalized to the current format.
 
 ## Install
 
-From source until the first release:
+Requires Node.js 22.18 or newer. Install the release package from GitHub:
 
 ```sh
-git clone https://github.com/habibjassir/solana-dx-mcp.git
-cd solana-dx-mcp
-npm ci --ignore-scripts
-npm run build
+npm install -g https://github.com/habibjassir/solana-dx-mcp/releases/download/v0.1.0/solana-dx-mcp-0.1.0.tgz
 ```
+
+This puts `solana-dx` (command line and web UI) and `solana-dx-mcp` (MCP server) on your path. To work from source instead, clone the repository and run `npm ci --ignore-scripts && npm run build && npm link`.
 
 ## Use with an MCP client
 
