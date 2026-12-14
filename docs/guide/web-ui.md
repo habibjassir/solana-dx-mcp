@@ -38,7 +38,7 @@ Select a program in the tree to see:
 - **Errors** defined in the IDL, with code and message.
 - **Recent transactions** of the program, newest first, each linking to its transaction view. A filter switches between All, Successful and Failed. The old failures link still works and opens the Failed filter.
 
-![Recent failures of the counter program, listed newest first with the raw error of each transaction](images/recent-failures.jpg)
+![Recent transactions for the counter program with the All, Successful and Failed filter, showing successful and failed rows](images/recent-transactions.jpg)
 
 ![The increment instruction page with its accounts and a Derive form for the counter PDA, whose seeds include the authority address](images/instruction-pda.jpg)
 

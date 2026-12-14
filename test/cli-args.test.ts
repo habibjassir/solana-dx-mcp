@@ -166,6 +166,7 @@ test("shellQuote and equivalentCommand", () => {
     { programId: "P", bump: 3, verbose: false, tags: ["a b", "c"], seeds: [{}], options: { k: 1 } },
     info,
     new Map([["seeds", ["string:x y"]]]),
+    "posix",
   );
   assert.equal(
     line,

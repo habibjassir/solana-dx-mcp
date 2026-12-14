@@ -226,6 +226,11 @@ const quoteCases: ReadonlyArray<[string, string, string]> = [
   ["--x=1", "--x=1", "--x=1"],
   ["@splat", "@splat", "'@splat'"],
   ["a,b", "a,b", "'a,b'"],
+  ["--%", "--%", `'-"-%"'`],
+  ["--x=%", "--x=%", "'--x=%'"],
+  ["50%", "50%", "'50%'"],
+  ['{"a":1}', `'{"a":1}'`, `'{\\"a\\":1}'`],
+  ['{"a": 1}', `'{"a": 1}'`, `'{""a"": 1}'`],
   ["a;b", "'a;b'", "'a;b'"],
   ["#c", "'#c'", "'#c'"],
   ["caf\u00e9", "'caf\u00e9'", "'caf\u00e9'"],
@@ -255,7 +260,7 @@ test("equivalentCommand quotes for the requested shell", () => {
   assert.equal(equivalentCommand(tool, input, info, new Map(), "powershell"), "solana-dx pda derive 'it''s'");
 });
 
-const execValues = ["plain", "a b", "it's", "$HOME x", "a`b", "--x=1 2", "caf\u00e9 \u00fc", "a;b|c&d", "@x", "(p)"];
+const execValues = ["plain", "a b", "it's", "$HOME x", "a`b", "--x=1 2", "caf\u00e9 \u00fc", "a;b|c&d", "@x", "(p)", "--%", "--%x", '{"a":1}', `{"k":"it's x"}`, '"q"', "50%"];
 
 function execTest(shell: ShellKind, available: boolean, why: string, runIt: (quoted: string) => string): void {
   test(`executing quoted values in ${shell}`, { skip: available ? false : why }, () => {
@@ -266,14 +271,26 @@ function execTest(shell: ShellKind, available: boolean, why: string, runIt: (quo
 }
 
 const onWindows = process.platform === "win32";
-execTest("powershell", onWindows, "skipped: powershell.exe only available on Windows", (q) => {
+
+/** Runs `node -e` through a PowerShell host and returns the argument node received. */
+function viaPowerShell(exe: string, q: string): string {
   const r = spawnSync(
-    "powershell.exe",
-    ["-NoProfile", "-OutputFormat", "Text", "-Command", `[Console]::OutputEncoding=[Text.Encoding]::UTF8; Write-Output ${q}`],
+    exe,
+    ["-NoProfile", "-OutputFormat", "Text", "-Command", `node -e "process.stdout.write(process.argv[1])" -- ${q}`],
     { encoding: "utf8" },
   );
   assert.equal(r.status, 0, r.stderr);
-  return r.stdout.replace(/\r?\n$/, "");
+  return r.stdout;
+}
+
+execTest("powershell", onWindows, "skipped: powershell.exe only available on Windows", (q) => viaPowerShell("powershell.exe", q));
+const hasPwsh = onWindows && spawnSync("pwsh", ["-NoProfile", "-Command", "1"]).status === 0;
+if (!hasPwsh) console.log("note: pwsh (PowerShell 7) not found; skipping the PowerShell 7 quoting test");
+// PowerShell 7 passes embedded quotes differently; only the plain-value subset is asserted there.
+test("executing quoted values in pwsh (7)", { skip: hasPwsh ? false : "skipped: pwsh not installed" }, () => {
+  for (const value of ["plain", "a b", "it's", "--%", "50%"]) {
+    assert.equal(viaPowerShell("pwsh", shellQuote(value, "powershell")), value, JSON.stringify(value));
+  }
 });
 execTest("posix", !onWindows, "skipped: POSIX sh not assumed on Windows", (q) => {
   const r = spawnSync("sh", ["-c", `printf %s ${q}`], { encoding: "utf8" });

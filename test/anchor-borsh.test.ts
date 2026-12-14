@@ -569,3 +569,13 @@ test("budget: normal values do not touch it and MAX_DECODED_CHARS is 512 KiB", (
   assert.equal(budget.used, 44);
   assert.equal(budget.exhausted, false);
 });
+
+test("budget: enum variant keys with fields are charged like field names", () => {
+  const idl = idlWith([
+    { name: "E", type: { kind: "enum", variants: [{ name: "LongVariantName", fields: [{ name: "x", type: "u8" }] }] } },
+  ]);
+  const budget = new CharBudget(1000);
+  decodeType(idl, { defined: { name: "E" } } as IdlType, new Uint8Array([0, 7]), 0, budget);
+  // "LongVariantName" (15) + "x" (1); small ints are not charged
+  assert.equal(budget.used, 16);
+});

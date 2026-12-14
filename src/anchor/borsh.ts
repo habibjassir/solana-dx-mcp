@@ -363,6 +363,7 @@ class Decoder {
       if (!variant) this.fail(`Invalid variant index ${index} for enum "${name}" (${ty.variants.length} variant(s))`, path, start);
       if (!variant.fields || variant.fields.length === 0) return this.text(variant.name);
       const wrapped: Record<string, DecodedValue> = {};
+      this.spend(variant.name.length);
       setOwn(wrapped, variant.name, this.fields(variant.fields, join(path, variant.name), inner));
       return wrapped;
     }

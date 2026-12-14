@@ -212,7 +212,8 @@ export function defaultShell(platform: string = process.platform): ShellKind {
   return platform === "win32" ? "powershell" : "posix";
 }
 
-const POWERSHELL_SAFE = /^[A-Za-z0-9_\-./:=+%][A-Za-z0-9_\-./:=@+%]*$/;
+// `%` is excluded: a bare `--%` is the stop-parsing token.
+const POWERSHELL_SAFE = /^[A-Za-z0-9_\-./:=+][A-Za-z0-9_\-./:=@+]*$/;
 
 /**
  * Quotes a value for the given shell: bare when safe, else single quotes
@@ -222,7 +223,12 @@ export function shellQuote(value: string, shell: ShellKind = "posix"): string {
   if (shell === "powershell") {
     if (POWERSHELL_SAFE.test(value)) return value;
     // PowerShell also treats the typographic single quotes as quote characters.
-    return `'${value.replace(/['\u2018\u2019\u201A\u201B]/g, (q) => q + q)}'`;
+    // Windows PowerShell 5.1 swallows a lone `--%` even when quoted; splitting it with embedded quotes keeps it.
+    if (value === "--%") return `'-"-%"'`;
+    const body = value.replace(/['\u2018\u2019\u201A\u201B]/g, (q) => q + q);
+    // Windows PowerShell 5.1 drops embedded double quotes when calling native programs. It passes them
+    // through intact as \" when the value has no whitespace and as "" when it has some (empirically).
+    return `'${body.replaceAll('"', /\s/.test(value) ? '""' : '\\"')}'`;
   }
   if (SAFE.test(value)) return value;
   return `'${value.replaceAll("'", `'\\''`)}'`;

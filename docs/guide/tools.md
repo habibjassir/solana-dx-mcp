@@ -324,7 +324,7 @@ See [use-cases.md](use-cases.md) for sample output.
 
 ## tx_recent
 
-Lists the most recent transactions that involve a program, newest first, scanning its last 200 signatures. Filter by status. Needs the validator. Read-only. Use `tx` on a signature for details.
+Lists the most recent transactions that involve a program, newest first, scanning its last 200 signatures. Filter by status. Because only those 200 signatures are checked, a filter can return fewer rows than `limit` on a busy program; `scanned` shows how many were checked. Needs the validator. Read-only. Use `tx` on a signature for details.
 
 ```sh
 solana-dx recent <program> [--status all|success|failed] [--limit <n>] [--rpc-url <url>] [--workspace <workspace>]
@@ -354,6 +354,6 @@ solana-dx recent counter --status failed --limit 5
 
 ## Guided mode
 
-Run `solana-dx` with no arguments in an interactive terminal to start guided mode. It lists the tools, asks you to pick one by number or command, then asks for each input in turn (required inputs first), suggesting workspace program names where it can. It prints the result and the equivalent command, so you can repeat it in a script. The command is quoted for PowerShell on Windows and for POSIX shells elsewhere, so it pastes correctly in either. Press Ctrl+D to exit.
+Run `solana-dx` with no arguments in an interactive terminal to start guided mode. It lists the tools, asks you to pick one by number or command, then asks for each input in turn (required inputs first), suggesting workspace program names where it can. It prints the result and the equivalent command, so you can repeat it in a script. The command is quoted for PowerShell on Windows and for POSIX shells elsewhere, so it pastes correctly in either. On Windows the printed command targets Windows PowerShell 5.1 (the default shell), which needs embedded double quotes escaped; in PowerShell 7, adjust those quotes if a pasted command fails. Press Ctrl+D to exit.
 
 Guided mode needs a terminal. Without one, `solana-dx` with no arguments prints the help instead.
