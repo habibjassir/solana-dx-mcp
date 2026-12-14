@@ -1,0 +1,88 @@
+{
+  "_recorded": {
+    "agave": "4.5.0",
+    "anchor": "1.0.2",
+    "case": "system-transfer-insufficient"
+  },
+  "transaction": {
+    "blockTime": 1797195734,
+    "meta": {
+      "computeUnitsConsumed": 150,
+      "costUnits": 1481,
+      "err": {
+        "InstructionError": [
+          0,
+          {
+            "Custom": 1
+          }
+        ]
+      },
+      "fee": 5000,
+      "innerInstructions": [],
+      "loadedAddresses": {
+        "readonly": [],
+        "writable": []
+      },
+      "logMessages": [
+        "Program 11111111111111111111111111111111 invoke [1]",
+        "Transfer: insufficient lamports 999990000, need 1000000000000",
+        "Program 11111111111111111111111111111111 failed: custom program error: 0x1"
+      ],
+      "postBalances": [
+        999990000,
+        0,
+        1
+      ],
+      "postTokenBalances": [],
+      "preBalances": [
+        999995000,
+        0,
+        1
+      ],
+      "preTokenBalances": [],
+      "rewards": [],
+      "status": {
+        "Err": {
+          "InstructionError": [
+            0,
+            {
+              "Custom": 1
+            }
+          ]
+        }
+      }
+    },
+    "slot": 79,
+    "transaction": {
+      "message": {
+        "accountKeys": [
+          "75TqcTDQ154xL5wBJX1aEFfwjvAqAV6yda7Qs5PrHSrQ",
+          "CqsUERpHPzWaQntrnXzkUvcejY2SNdaqUm2XaomTgRHa",
+          "11111111111111111111111111111111"
+        ],
+        "header": {
+          "numReadonlySignedAccounts": 0,
+          "numReadonlyUnsignedAccounts": 1,
+          "numRequiredSignatures": 1
+        },
+        "instructions": [
+          {
+            "accounts": [
+              0,
+              1
+            ],
+            "data": "3Bxs3zsHqk67sK2o",
+            "programIdIndex": 2,
+            "stackHeight": 1
+          }
+        ],
+        "recentBlockhash": "Fm48G8S688QN17LEoBZCw8n1tMBEa1VwuqkMaqaCJNxM"
+      },
+      "signatures": [
+        "5WmBoC6QKFffSz2xF9u4m9qjWszgF4Vgoz9mACWxRx2iddwJgMembzAhx57SfKM4X7zAWny317qyM57pwr2F3EAa"
+      ]
+    },
+    "transactionIndex": 0,
+    "version": "legacy"
+  }
+}

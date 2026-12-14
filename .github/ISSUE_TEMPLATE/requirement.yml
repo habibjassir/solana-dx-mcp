@@ -1,0 +1,16 @@
+name: Requirement
+description: A functional requirement (RF-NNN)
+labels: [requirement]
+body:
+  - type: input
+    id: rf
+    attributes: { label: Requirement ID, placeholder: RF-013 }
+    validations: { required: true }
+  - type: textarea
+    id: what
+    attributes: { label: What and why }
+    validations: { required: true }
+  - type: textarea
+    id: criteria
+    attributes: { label: Acceptance criteria, value: "- [ ] " }
+    validations: { required: true }

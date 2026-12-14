@@ -1,0 +1,96 @@
+{
+  "_recorded": {
+    "agave": "4.5.0",
+    "anchor": "1.0.2",
+    "case": "transfer-lamports"
+  },
+  "transaction": {
+    "blockTime": 1797195733,
+    "meta": {
+      "computeUnitsConsumed": 6050,
+      "costUnits": 7430,
+      "err": null,
+      "fee": 5000,
+      "innerInstructions": [
+        {
+          "index": 0,
+          "instructions": [
+            {
+              "accounts": [
+                0,
+                1
+              ],
+              "data": "3Bxs4ffTu9T19DNF",
+              "programIdIndex": 2,
+              "stackHeight": 2
+            }
+          ]
+        }
+      ],
+      "loadedAddresses": {
+        "readonly": [],
+        "writable": []
+      },
+      "logMessages": [
+        "Program Fg6PaFpoGXkYsidMpWTK6W2BeZ7FEfcYkg476zPFsLnS invoke [1]",
+        "Program log: Instruction: TransferLamports",
+        "Program 11111111111111111111111111111111 invoke [2]",
+        "Program 11111111111111111111111111111111 success",
+        "Program Fg6PaFpoGXkYsidMpWTK6W2BeZ7FEfcYkg476zPFsLnS consumed 6050 of 200000 compute units",
+        "Program Fg6PaFpoGXkYsidMpWTK6W2BeZ7FEfcYkg476zPFsLnS success"
+      ],
+      "postBalances": [
+        9998467600,
+        1497400,
+        1,
+        1141440
+      ],
+      "postTokenBalances": [],
+      "preBalances": [
+        9998473600,
+        1496400,
+        1,
+        1141440
+      ],
+      "preTokenBalances": [],
+      "rewards": [],
+      "status": {
+        "Ok": null
+      }
+    },
+    "slot": 78,
+    "transaction": {
+      "message": {
+        "accountKeys": [
+          "6kYZhxdntQ2aMyMriD9gGe4NZhQEc1f8FM3ZwfCPoWGi",
+          "2Xc4oQ5aetAL1xSc2pxgo9Xxe3zHzaC7YgbA77STmxFr",
+          "11111111111111111111111111111111",
+          "Fg6PaFpoGXkYsidMpWTK6W2BeZ7FEfcYkg476zPFsLnS"
+        ],
+        "header": {
+          "numReadonlySignedAccounts": 0,
+          "numReadonlyUnsignedAccounts": 2,
+          "numRequiredSignatures": 1
+        },
+        "instructions": [
+          {
+            "accounts": [
+              0,
+              1,
+              2
+            ],
+            "data": "8gZ9GY9hkAizNJY7DzDYfR",
+            "programIdIndex": 3,
+            "stackHeight": 1
+          }
+        ],
+        "recentBlockhash": "6Ax1AVSwX8wiBS4qGJG4LEuAzUdYAV4WYpxKAusqw6X1"
+      },
+      "signatures": [
+        "41wvBkhFAJoeWeT8YCKJsPytp8mbdAXoVPzkGGJTWERdqboFVZadX2QQddPgvHkQcsvxHbiYBUqkbb1c8aHZAjkt"
+      ]
+    },
+    "transactionIndex": 0,
+    "version": "legacy"
+  }
+}

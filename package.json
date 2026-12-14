@@ -1,0 +1,42 @@
+{
+  "name": "solana-dx-mcp",
+  "version": "0.1.0",
+  "description": "Lightweight local MCP server and CLI for Solana/Anchor DX: IDLs, PDAs, rent, account and transaction decoding.",
+  "license": "MIT",
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/habibjassir/solana-dx-mcp.git"
+  },
+  "bin": {
+    "solana-dx": "dist/cli/main.js",
+    "solana-dx-mcp": "dist/index.js"
+  },
+  "files": [
+    "dist",
+    "ui",
+    "docker/validator/seccomp.json",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "node --test \"test/**/*.test.ts\"",
+    "privacy": "node scripts/privacy-scan.ts",
+    "verify": "npm audit --omit=dev && npm run privacy && npm run typecheck && npm run build && npm test",
+    "test:e2e": "playwright test"
+  },
+  "dependencies": {
+    "@noble/curves": "2.5.0",
+    "@noble/hashes": "2.5.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.0",
+    "@types/node": "22.20.8",
+    "typescript": "7.0.2"
+  }
+}

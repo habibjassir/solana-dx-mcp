@@ -1,0 +1,74 @@
+{
+  "_note": "hand-made",
+  "slot": 4500,
+  "blockTime": 1765400000,
+  "meta": {
+    "err": {
+      "InstructionError": [
+        0,
+        {
+          "Custom": 1
+        }
+      ]
+    },
+    "fee": 5000,
+    "computeUnitsConsumed": 4381,
+    "logMessages": [
+      "Program TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA invoke [1]",
+      "Program log: Instruction: Transfer",
+      "Program log: Error: insufficient funds",
+      "Program TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA consumed 4381 of 200000 compute units",
+      "Program TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA failed: custom program error: 0x1"
+    ],
+    "innerInstructions": [],
+    "loadedAddresses": {
+      "writable": [],
+      "readonly": []
+    },
+    "preBalances": [
+      1000000000,
+      2039280,
+      2039280,
+      934087680
+    ],
+    "postBalances": [
+      999995000,
+      2039280,
+      2039280,
+      934087680
+    ],
+    "returnData": null
+  },
+  "transaction": {
+    "signatures": [
+      "48DyT6rq1PHD2MW35SkdYPLzfEU1e18FkVCG2tdmiFfcRjYEbg2yfRXBU8Qencap8rJSDo6VMxULivqeU4zFtxTA"
+    ],
+    "message": {
+      "accountKeys": [
+        "GG4qfEbvWSSPA1ZX3oNAG8VPs9McKMTgYxGHovao44As",
+        "2DqJUqxyStDRFr9YnYHdEBcztdjuWb9Lk4aCAUHTN6JC",
+        "BTDuL9seC942mWoHPxGxcRRds3W8NWeFG3DiQKeKSFdn",
+        "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+      ],
+      "header": {
+        "numRequiredSignatures": 1,
+        "numReadonlySignedAccounts": 0,
+        "numReadonlyUnsignedAccounts": 1
+      },
+      "recentBlockhash": "DmkMRWCjGa25nEpwiRvhox37FiR7SQXZsB7XhJ9jWctT",
+      "instructions": [
+        {
+          "programIdIndex": 3,
+          "accounts": [
+            1,
+            2,
+            0
+          ],
+          "data": "3QDJ9TwUE2Dm",
+          "stackHeight": null
+        }
+      ]
+    }
+  },
+  "version": "legacy"
+}

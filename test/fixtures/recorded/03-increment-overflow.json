@@ -1,0 +1,90 @@
+{
+  "_recorded": {
+    "agave": "4.5.0",
+    "anchor": "1.0.2",
+    "case": "increment-overflow"
+  },
+  "transaction": {
+    "blockTime": 1797195731,
+    "meta": {
+      "computeUnitsConsumed": 4737,
+      "costUnits": 6117,
+      "err": {
+        "InstructionError": [
+          0,
+          {
+            "Custom": 6000
+          }
+        ]
+      },
+      "fee": 5000,
+      "innerInstructions": [],
+      "loadedAddresses": {
+        "readonly": [],
+        "writable": []
+      },
+      "logMessages": [
+        "Program Fg6PaFpoGXkYsidMpWTK6W2BeZ7FEfcYkg476zPFsLnS invoke [1]",
+        "Program log: Instruction: Increment",
+        "Program log: AnchorError occurred. Error Code: Overflow. Error Number: 6000. Error Message: Counter overflow.",
+        "Program Fg6PaFpoGXkYsidMpWTK6W2BeZ7FEfcYkg476zPFsLnS consumed 4737 of 200000 compute units",
+        "Program Fg6PaFpoGXkYsidMpWTK6W2BeZ7FEfcYkg476zPFsLnS failed: custom program error: 0x1770"
+      ],
+      "postBalances": [
+        9998488600,
+        1496400,
+        1141440
+      ],
+      "postTokenBalances": [],
+      "preBalances": [
+        9998493600,
+        1496400,
+        1141440
+      ],
+      "preTokenBalances": [],
+      "rewards": [],
+      "status": {
+        "Err": {
+          "InstructionError": [
+            0,
+            {
+              "Custom": 6000
+            }
+          ]
+        }
+      }
+    },
+    "slot": 69,
+    "transaction": {
+      "message": {
+        "accountKeys": [
+          "6kYZhxdntQ2aMyMriD9gGe4NZhQEc1f8FM3ZwfCPoWGi",
+          "2Xc4oQ5aetAL1xSc2pxgo9Xxe3zHzaC7YgbA77STmxFr",
+          "Fg6PaFpoGXkYsidMpWTK6W2BeZ7FEfcYkg476zPFsLnS"
+        ],
+        "header": {
+          "numReadonlySignedAccounts": 0,
+          "numReadonlyUnsignedAccounts": 1,
+          "numRequiredSignatures": 1
+        },
+        "instructions": [
+          {
+            "accounts": [
+              0,
+              1
+            ],
+            "data": "2NJHBZicVhKD7KzaS5mRAN",
+            "programIdIndex": 2,
+            "stackHeight": 1
+          }
+        ],
+        "recentBlockhash": "5MUyPGcgDEti6qQbScpFjfpXiwwpQAie5T9MQ8QX5HZc"
+      },
+      "signatures": [
+        "4E8VxLsB5T6WUaxXMhZuM1naUMSx21HBJmW9NuPAMMe8HQc5tuV7sLcVgksPW2Ro3TYwxU2MqrSPk9UXojydxJi6"
+      ]
+    },
+    "transactionIndex": 0,
+    "version": "legacy"
+  }
+}

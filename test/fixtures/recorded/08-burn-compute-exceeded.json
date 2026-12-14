@@ -1,0 +1,81 @@
+{
+  "_recorded": {
+    "agave": "4.5.0",
+    "anchor": "1.0.2",
+    "case": "burn-compute-exceeded"
+  },
+  "transaction": {
+    "blockTime": 1797195733,
+    "meta": {
+      "computeUnitsConsumed": 200000,
+      "costUnits": 201079,
+      "err": {
+        "InstructionError": [
+          0,
+          "ProgramFailedToComplete"
+        ]
+      },
+      "fee": 5000,
+      "innerInstructions": [],
+      "loadedAddresses": {
+        "readonly": [],
+        "writable": []
+      },
+      "logMessages": [
+        "Program Fg6PaFpoGXkYsidMpWTK6W2BeZ7FEfcYkg476zPFsLnS invoke [1]",
+        "Program log: Instruction: BurnCompute",
+        "Program Fg6PaFpoGXkYsidMpWTK6W2BeZ7FEfcYkg476zPFsLnS consumed 200000 of 200000 compute units",
+        "Program Fg6PaFpoGXkYsidMpWTK6W2BeZ7FEfcYkg476zPFsLnS failed: exceeded CUs meter at BPF instruction"
+      ],
+      "postBalances": [
+        9998473600,
+        1141440
+      ],
+      "postTokenBalances": [],
+      "preBalances": [
+        9998478600,
+        1141440
+      ],
+      "preTokenBalances": [],
+      "rewards": [],
+      "status": {
+        "Err": {
+          "InstructionError": [
+            0,
+            "ProgramFailedToComplete"
+          ]
+        }
+      }
+    },
+    "slot": 76,
+    "transaction": {
+      "message": {
+        "accountKeys": [
+          "6kYZhxdntQ2aMyMriD9gGe4NZhQEc1f8FM3ZwfCPoWGi",
+          "Fg6PaFpoGXkYsidMpWTK6W2BeZ7FEfcYkg476zPFsLnS"
+        ],
+        "header": {
+          "numReadonlySignedAccounts": 0,
+          "numReadonlyUnsignedAccounts": 1,
+          "numRequiredSignatures": 1
+        },
+        "instructions": [
+          {
+            "accounts": [
+              0
+            ],
+            "data": "5bXVXNAtZVJg2H1kK",
+            "programIdIndex": 1,
+            "stackHeight": 1
+          }
+        ],
+        "recentBlockhash": "5MLbLqyWjj4VjqgjYtsdURMdKz8wZh2CkQp2BizZD86F"
+      },
+      "signatures": [
+        "VWrvKScEw4c73WbVwv2rDy97AmfLfn4SWXng7ni9S3b4Mcy1kdYVBJYW3obGm4iupSVaDdRfEMhxC4ZPgpDvMmR"
+      ]
+    },
+    "transactionIndex": 0,
+    "version": "legacy"
+  }
+}

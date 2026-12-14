@@ -5,6 +5,7 @@ coverage/
 .env
 .env.*
 CLAUDE.local.md
+.bibman/
 .claude/settings.local.json
 # Solana keypairs and local validator state
 *-keypair.json
@@ -12,3 +13,5 @@ id.json
 test-ledger/
 .DS_Store
 Thumbs.db
+playwright-report/
+test-results/

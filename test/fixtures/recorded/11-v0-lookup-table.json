@@ -1,0 +1,123 @@
+{
+  "_recorded": {
+    "agave": "4.5.0",
+    "anchor": "1.0.2",
+    "case": "v0-lookup-table"
+  },
+  "transaction": {
+    "blockTime": 1797195735,
+    "meta": {
+      "computeUnitsConsumed": 10424,
+      "costUnits": 11808,
+      "err": null,
+      "fee": 5000,
+      "innerInstructions": [
+        {
+          "index": 1,
+          "instructions": [
+            {
+              "accounts": [
+                0,
+                2
+              ],
+              "data": "3Bxs412MvVNQj175",
+              "programIdIndex": 3,
+              "stackHeight": 2
+            }
+          ]
+        }
+      ],
+      "loadedAddresses": {
+        "readonly": [
+          "11111111111111111111111111111111"
+        ],
+        "writable": [
+          "2Xc4oQ5aetAL1xSc2pxgo9Xxe3zHzaC7YgbA77STmxFr"
+        ]
+      },
+      "logMessages": [
+        "Program Fg6PaFpoGXkYsidMpWTK6W2BeZ7FEfcYkg476zPFsLnS invoke [1]",
+        "Program log: Instruction: Increment",
+        "Program data: 27W33Fg6csYWssKJHHBW5EBg4pqmlXyad6Y9MRB7nbl218+n5Ws6uQwAAAAAAAAA",
+        "Program Fg6PaFpoGXkYsidMpWTK6W2BeZ7FEfcYkg476zPFsLnS consumed 4374 of 400000 compute units",
+        "Program Fg6PaFpoGXkYsidMpWTK6W2BeZ7FEfcYkg476zPFsLnS success",
+        "Program Fg6PaFpoGXkYsidMpWTK6W2BeZ7FEfcYkg476zPFsLnS invoke [1]",
+        "Program log: Instruction: TransferLamports",
+        "Program 11111111111111111111111111111111 invoke [2]",
+        "Program 11111111111111111111111111111111 success",
+        "Program Fg6PaFpoGXkYsidMpWTK6W2BeZ7FEfcYkg476zPFsLnS consumed 6050 of 395626 compute units",
+        "Program Fg6PaFpoGXkYsidMpWTK6W2BeZ7FEfcYkg476zPFsLnS success"
+      ],
+      "postBalances": [
+        9996726519,
+        1141440,
+        1497401,
+        1
+      ],
+      "postTokenBalances": [],
+      "preBalances": [
+        9996731520,
+        1141440,
+        1497400,
+        1
+      ],
+      "preTokenBalances": [],
+      "rewards": [],
+      "status": {
+        "Ok": null
+      }
+    },
+    "slot": 85,
+    "transaction": {
+      "message": {
+        "accountKeys": [
+          "6kYZhxdntQ2aMyMriD9gGe4NZhQEc1f8FM3ZwfCPoWGi",
+          "Fg6PaFpoGXkYsidMpWTK6W2BeZ7FEfcYkg476zPFsLnS"
+        ],
+        "addressTableLookups": [
+          {
+            "accountKey": "GiGUsszH2rc8AJYCbfzdgKkEcePbvP82adEZB8qXdQmg",
+            "readonlyIndexes": [
+              1
+            ],
+            "writableIndexes": [
+              0
+            ]
+          }
+        ],
+        "header": {
+          "numReadonlySignedAccounts": 0,
+          "numReadonlyUnsignedAccounts": 1,
+          "numRequiredSignatures": 1
+        },
+        "instructions": [
+          {
+            "accounts": [
+              0,
+              2
+            ],
+            "data": "2NJHBZicVhJVTiW7SBx1Yb",
+            "programIdIndex": 1,
+            "stackHeight": 1
+          },
+          {
+            "accounts": [
+              0,
+              2,
+              3
+            ],
+            "data": "8gZ9GY9hkAiKjCZT9PoLQF",
+            "programIdIndex": 1,
+            "stackHeight": 1
+          }
+        ],
+        "recentBlockhash": "7XQjDskw59u4GF2z4A2ysMCoRu31M1QvYBPFVG5N4kPc"
+      },
+      "signatures": [
+        "4xwon1tMeTufEm2ghWwQLYZY1MX3VCPsYE3Ryq2KhLvDbetLTFmj1SXFMkVJdQxv73eLikvQxj81Sm6rDva8S5Q8"
+      ]
+    },
+    "transactionIndex": 0,
+    "version": 0
+  }
+}
