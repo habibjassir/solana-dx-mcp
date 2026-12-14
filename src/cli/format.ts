@@ -206,7 +206,8 @@ export function closestCommand(words: string[], commands: readonly string[]): st
 
 const SAFE = /^[A-Za-z0-9_\-.,/:=@+%]+$/;
 
-export type ShellKind = "posix" | "powershell";
+/** "powershell" is Windows PowerShell 5.1 (the Windows default); "pwsh" is PowerShell 7. */
+export type ShellKind = "posix" | "powershell" | "pwsh";
 
 export function defaultShell(platform: string = process.platform): ShellKind {
   return platform === "win32" ? "powershell" : "posix";
@@ -220,6 +221,11 @@ const POWERSHELL_SAFE = /^[A-Za-z0-9_\-./:=+][A-Za-z0-9_\-./:=@+]*$/;
  * (`'\''` escape in POSIX shells, doubled quotes in PowerShell).
  */
 export function shellQuote(value: string, shell: ShellKind = "posix"): string {
+  if (shell === "pwsh") {
+    // PowerShell 7 passes arguments to native programs as written: plain single quotes are enough.
+    if (POWERSHELL_SAFE.test(value)) return value;
+    return `'${value.replace(/['\u2018\u2019\u201A\u201B]/g, (q) => q + q)}'`;
+  }
   if (shell === "powershell") {
     if (POWERSHELL_SAFE.test(value)) return value;
     // PowerShell also treats the typographic single quotes as quote characters.
