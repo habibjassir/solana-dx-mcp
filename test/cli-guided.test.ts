@@ -286,11 +286,13 @@ function viaPowerShell(exe: string, q: string): string {
 execTest("powershell", onWindows, "skipped: powershell.exe only available on Windows", (q) => viaPowerShell("powershell.exe", q));
 const hasPwsh = onWindows && spawnSync("pwsh", ["-NoProfile", "-Command", "1"]).status === 0;
 if (!hasPwsh) console.log("note: pwsh (PowerShell 7) not found; skipping the PowerShell 7 quoting test");
-// PowerShell 7 passes embedded quotes differently; only the plain-value subset is asserted there.
-test("executing quoted values in pwsh (7)", { skip: hasPwsh ? false : "skipped: pwsh not installed" }, () => {
-  for (const value of ["plain", "a b", "it's", "--%", "50%"]) {
-    assert.equal(viaPowerShell("pwsh", shellQuote(value, "powershell")), value, JSON.stringify(value));
-  }
+execTest("pwsh", hasPwsh, "skipped: pwsh (PowerShell 7) not installed", (q) => viaPowerShell("pwsh", q));
+
+test("pwsh quoting: plain single quotes, no 5.1 workarounds", () => {
+  assert.equal(shellQuote("--%", "pwsh"), "'--%'");
+  assert.equal(shellQuote('{"a":1}', "pwsh"), `'{"a":1}'`);
+  assert.equal(shellQuote("it's", "pwsh"), "'it''s'");
+  assert.equal(shellQuote("plain", "pwsh"), "plain");
 });
 execTest("posix", !onWindows, "skipped: POSIX sh not assumed on Windows", (q) => {
   const r = spawnSync("sh", ["-c", `printf %s ${q}`], { encoding: "utf8" });

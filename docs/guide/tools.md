@@ -354,6 +354,6 @@ solana-dx recent counter --status failed --limit 5
 
 ## Guided mode
 
-Run `solana-dx` with no arguments in an interactive terminal to start guided mode. It lists the tools, asks you to pick one by number or command, then asks for each input in turn (required inputs first), suggesting workspace program names where it can. It prints the result and the equivalent command, so you can repeat it in a script. The command is quoted for PowerShell on Windows and for POSIX shells elsewhere, so it pastes correctly in either. On Windows the printed command targets Windows PowerShell 5.1 (the default shell), which needs embedded double quotes escaped; in PowerShell 7, adjust those quotes if a pasted command fails. Press Ctrl+D to exit.
+Run `solana-dx` with no arguments in an interactive terminal to start guided mode. It lists the tools, asks you to pick one by number or command, then asks for each input in turn (required inputs first), suggesting workspace program names where it can. It prints the result and the equivalent command, so you can repeat it in a script. The command is quoted for PowerShell on Windows and for POSIX shells elsewhere, so it pastes correctly in either. On Windows the printed command targets Windows PowerShell 5.1 (the default shell); when PowerShell 7 needs different quoting, a second line shows the PowerShell 7 form. Press Ctrl+D to exit.
 
 Guided mode needs a terminal. Without one, `solana-dx` with no arguments prints the help instead.
